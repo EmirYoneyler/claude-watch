@@ -15,6 +15,7 @@ import android.speech.SpeechRecognizer
 import com.emir.watchbttest.ideas.IdeaInbox
 import com.emir.watchbttest.tools.AlarmTool
 import com.emir.watchbttest.tools.CreateIssueTool
+import com.emir.watchbttest.tools.EndCallTool
 import com.emir.watchbttest.tools.GetIdeasTool
 import com.emir.watchbttest.tools.MusicTool
 import com.emir.watchbttest.tools.TimerTool
@@ -62,6 +63,7 @@ object VoiceSession {
     private var answerDone = false
     private var fillerSaid = false
     private var utteranceSeq = 0
+    private var hangUpAfterTurn = false
     private val answer = StringBuilder()
 
     // ---- Onay bekleyen işlem ----
@@ -82,7 +84,8 @@ object VoiceSession {
             ToolRegistry(
                 listOf(
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),
-                    GetIdeasTool(), CreateIssueTool()
+                    GetIdeasTool(), CreateIssueTool(),
+                    EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES
             )
@@ -104,6 +107,7 @@ object VoiceSession {
         turn++
         history.clear()
         emptyTries = 0
+        hangUpAfterTurn = false
         music.clearPending()
         AppLog.log("=== Sohbet başladı ===")
         WatchLink.status("Görüşme sürüyor")
@@ -183,7 +187,10 @@ object VoiceSession {
         }
         if (!answerDone) return
         answerDone = false
-        if (music.pending != null) hangUp() else listen()
+        if (hangUpAfterTurn || music.pending != null) {
+            hangUpAfterTurn = false
+            hangUp()
+        } else listen()
     }
 
     // ---------- Dinleme (ses tanıma) ----------

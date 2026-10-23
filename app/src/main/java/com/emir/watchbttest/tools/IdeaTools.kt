@@ -50,9 +50,9 @@ class CreateIssueTool : AssistantTool {
 
     override fun confirmationQuestion(input: JSONObject): String {
         val idea = IdeaInbox.find(input.optString("idea_id"))
-            ?: return "Bu fikri issue olarak açmamı onaylıyor musun?"
-        return "${idea.optString("repo").substringAfter('/')} reposuna, ${idea.optString("title")} başlıklı bir issue " +
-            "açıyorum. Onaylıyor musun?"
+            ?: return "Bu fikri yapılacaklar listene ekliyorum. Onaylıyor musun?"
+        return "${idea.optString("repo").substringAfter('/')} projenin yapılacaklar listesine, yani GitHub'a bir görev " +
+            "olarak ekliyorum. Emin misin, onaylıyor musun?"
     }
 
     override fun run(input: JSONObject): String {
@@ -108,5 +108,20 @@ class CreateIssueTool : AssistantTool {
         } finally {
             conn.disconnect()
         }
+    }
+}
+
+
+/** Görüşmeyi, Claude o anki cevabını bitirdikten sonra kapatır. */
+class EndCallTool(private val onEnd: () -> Unit) : AssistantTool {
+    override val name = "end_call"
+    override val description =
+        "Telefon görüşmesini kapatır (Claude'un son cümlesi okunduktan sonra). Kullanıcı vedalaştığında, " +
+            "müsait olmadığını söylediğinde ya da konuşmanın bittiği belli olduğunda kullan."
+    override val inputSchema = objectSchema()
+
+    override fun run(input: JSONObject): String {
+        onEnd()
+        return "Görüşme son cümleden sonra kapanacak. Sadece kısa bir veda cümlesi söyle."
     }
 }

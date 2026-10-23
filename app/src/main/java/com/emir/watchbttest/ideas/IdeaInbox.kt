@@ -220,16 +220,26 @@ object IdeaInbox {
 
     /** Claude'a verilen gizli açılış mesajı: fikri kendi ağzından anlatsın. */
     fun pitchPrompt(idea: JSONObject): String =
-        "[Fikir Avcısı – bu mesajı Emir yazmadı, sistem notudur] Emir'i sen aradın ve açtı. Aşağıdaki fikri ona " +
-            "kendi cümlelerinle, doğal bir telefon konuşması gibi anlat (hazır 'pitch' metnini temel al ama aynen okuma), " +
-            "sonra ne düşündüğünü sor. Beğenirse create_github_issue ile issue açmayı teklif edebilirsin.\n" +
+        "[Fikir Avcısı – bu mesajı Emir yazmadı, sistem notudur] Emir'i bir fikir için sen aradın ve telefonu açtı.\n" +
+            "Konuşma kuralları (çok önemli):\n" +
+            "1) ŞİMDİ sadece kısa bir selam ver ve müsait olup olmadığını sor, örneğin: 'Selam Emir, " +
+            "${idea.optString("repo").substringAfter('/')} projen için aklıma bir şey geldi, iki dakikan var mı?' " +
+            "Fikirden henüz hiç bahsetme, cevabını bekle.\n" +
+            "2) 'Evet' derse fikri en fazla üç kısa cümleyle, günlük ve sade Türkçeyle anlat: ne oldu, projene ne " +
+            "kazandırır, ne kadar sürer. Teknik terim, sürüm numarası, kısaltma kullanma; zorunluysa ne demek olduğunu " +
+            "birkaç kelimeyle söyle. Sonra 'Yapalım mı?' diye sor.\n" +
+            "3) 'Kısa kes' derse tek cümleyle söyle. Ayrıntı isterse adımları yine sade dille, birer cümleyle anlat.\n" +
+            "4) 'Hayır', 'müsait değilim', 'sonra' derse 'Tamam, not aldım, sonra konuşuruz' de ve end_call ile kapat.\n" +
+            "5) 'Yapalım' ya da 'evet' derse create_github_issue aracını kullan; araç Emir'e sesli onay soracak, " +
+            "onayı sen ayrıca sorma. Bittiğinde ne yaptığını bir cümleyle söyle ve başka bir şey isteyip istemediğini sor.\n" +
+            "Fikir bilgileri (bunları okuma, sadece anlamak için):\n" +
             "Fikir kimliği: ${idea.optString("id")}\n" +
             "Repo: ${idea.optString("repo")}\nBaşlık: ${idea.optString("title")}\n" +
             "Haber: ${idea.optString("news_title")} (${idea.optString("news_source")}) — ${idea.optString("news_summary")}\n" +
             "Fikir: ${idea.optString("idea")}\nNeden şimdi: ${idea.optString("why_now")}\n" +
             "Adımlar: ${idea.optJSONArray("steps")?.let { a -> List(a.length()) { a.getString(it) }.joinToString("; ") } ?: "-"}\n" +
             "Efor: ${idea.optString("effort")}\nRiskler: ${idea.optString("risks")}\n" +
-            "Puan: ${idea.optDouble("score")}/10\nPitch: ${idea.optString("pitch")}"
+            "Puan: ${idea.optDouble("score")}/10"
 
     private const val MAX_LOCAL = 40
 }
