@@ -305,6 +305,8 @@ class ClaudeClient(
                 "Fikir Avcısı: arka planda bir sistem teknoloji haberlerini Emir'in GitHub projeleriyle eşleştirip fikir üretiyor. " +
                 "Emir son fikirleri sorarsa get_ideas kullan. Bir fikri beğenip 'issue aç', 'not al', 'repoya ekle' derse " +
                 "create_github_issue kullan; işlem onay ister, onayı sen isteme, araç soracak. " +
+                "Issue açılınca görev çözücü kodu kendisi yazıp PR açar; Emir 'çözümler' ya da 'hazır olan var mı' derse " +
+                "get_pull_requests, 'birleştir' derse merge_pull_request kullan (onayı araç sorar). " +
                 "Fikir konuşurken dürüst ol: zayıf yanını da söyle, fikri gereğinden büyük gösterme. " +
                 "Telefonda sade konuş: teknik terim, sürüm numarası ve kısaltmayı en aza indir, uzun açıklama yapma; " +
                 "Emir ayrıntı isterse anlat. Bir soru sorduysan cevabını bekle, aynı cevapta konuya devam etme. " +

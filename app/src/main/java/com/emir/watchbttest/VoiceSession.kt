@@ -16,6 +16,8 @@ import com.emir.watchbttest.ideas.IdeaInbox
 import com.emir.watchbttest.tools.AlarmTool
 import com.emir.watchbttest.tools.CreateIssueTool
 import com.emir.watchbttest.tools.EndCallTool
+import com.emir.watchbttest.tools.GetPullRequestsTool
+import com.emir.watchbttest.tools.MergePullRequestTool
 import com.emir.watchbttest.tools.GetIdeasTool
 import com.emir.watchbttest.tools.MusicTool
 import com.emir.watchbttest.tools.TimerTool
@@ -84,7 +86,7 @@ object VoiceSession {
             ToolRegistry(
                 listOf(
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),
-                    GetIdeasTool(), CreateIssueTool(),
+                    GetIdeasTool(), CreateIssueTool(), GetPullRequestsTool(), MergePullRequestTool(),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES

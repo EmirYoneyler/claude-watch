@@ -112,6 +112,11 @@ object IdeaInbox {
             if (manual) AppLog.log("Fikir Avcısı: GITHUB_TOKEN boş.")
             return
         }
+        try {
+            checkPrs(manual)
+        } catch (e: Exception) {
+            AppLog.log("Çözüm kutusu okunamadı: ${e.message}")
+        }
         val remote = fetchInbox(token)
         prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
 
@@ -170,6 +175,7 @@ object IdeaInbox {
     }
 
     private fun notify(idea: JSONObject) {
+        if (idea.optString("_kind") == "pr") return notifyPr(idea)
         val score = idea.optDouble("score").toInt()
         Notifier.showIdea(
             app,
@@ -198,7 +204,7 @@ object IdeaInbox {
         val today = dayFmt.format(Date())
         // Test aramaları günlük sınırdan düşmez
         if (!test) prefs.edit().putString("calls_day", today).putInt("calls_count", callsToday() + 1).apply()
-        AppLog.log("Fikir için aranıyor: ${idea.optString("title")}")
+        AppLog.log("Aranıyor: ${idea.optString("title").ifBlank { idea.optString("repo") }}")
         // Açılmazsa cevapsız say ve bildirim bırak
         main.postDelayed({
             val c = FakeCallService.current
@@ -215,12 +221,16 @@ object IdeaInbox {
         val p = pendingPitch ?: return null
         pendingPitch = null
         if (System.currentTimeMillis() - p.second > 2 * 3_600_000L) return null
-        update(p.first.optString("id")) { it.put("status", "heard") }
+        if (p.first.optString("_kind") == "pr") updatePr(p.first.optString("id")) { it.put("heard", true) }
+        else update(p.first.optString("id")) { it.put("status", "heard") }
         return p.first
     }
 
     /** Claude'a verilen gizli açılış mesajı: fikri kendi ağzından anlatsın. */
     fun pitchPrompt(idea: JSONObject): String =
+        if (idea.optString("_kind") == "pr") prPrompt(idea) else ideaPrompt(idea)
+
+    private fun ideaPrompt(idea: JSONObject): String =
         "[Fikir Avcısı – bu mesajı Emir yazmadı, sistem notudur] Emir'i bir fikir için sen aradın ve telefonu açtı.\n" +
             "Konuşma kuralları (çok önemli):\n" +
             "1) ŞİMDİ sadece kısa bir selam ver ve müsait olup olmadığını sor, örneğin: 'Selam Emir, " +
@@ -241,6 +251,69 @@ object IdeaInbox {
             "Adımlar: ${idea.optJSONArray("steps")?.let { a -> List(a.length()) { a.getString(it) }.joinToString("; ") } ?: "-"}\n" +
             "Efor: ${idea.optString("effort")}\nRiskler: ${idea.optString("risks")}\n" +
             "Puan: ${idea.optDouble("score")}/10"
+
+    // ---------- Çözümler (PR'lar) ----------
+
+    /** Görev çözücünün yazdığı sonuçlar (en yenisi sonda). */
+    fun prs(): List<JSONObject> {
+        if (!ready) return emptyList()
+        val arr = JSONArray(prefs.getString("prs", "[]"))
+        return List(arr.length()) { arr.getJSONObject(it) }
+    }
+
+    fun updatePr(id: String, change: (JSONObject) -> Unit) = synchronized(this) {
+        val list = prs()
+        list.firstOrNull { it.optString("id") == id }?.let(change)
+        prefs.edit().putString("prs", JSONArray(list).toString()).apply()
+    }
+
+    private fun checkPrs(manual: Boolean) {
+        val res = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/contents/inbox/prs.json", raw = true)
+        if (res.code == 404) return // görev çözücü henüz hiç çalışmadı
+        if (!res.ok) throw RuntimeException("HTTP ${res.code}")
+        val arr = JSONArray(res.body)
+        val remote = List(arr.length()) { arr.getJSONObject(it) }
+        val firstRun = !prefs.contains("prs")
+        val local = prs().associateBy { it.optString("id") }.toMutableMap()
+        val fresh = remote.filter { it.optString("id") !in local }
+        fresh.forEach { it.put("_kind", "pr").put("heard", firstRun); local[it.optString("id")] = it }
+        prefs.edit().putString(
+            "prs", JSONArray(local.values.sortedBy { it.optString("created_at") }.takeLast(MAX_LOCAL)).toString()
+        ).apply()
+        if (firstRun || fresh.isEmpty()) {
+            if (manual) AppLog.log("Çözüm kutusu: yeni sonuç yok.")
+            return
+        }
+        AppLog.log("Çözüm kutusu: ${fresh.size} yeni sonuç.")
+        val ready = fresh.lastOrNull { it.optString("status") == "ready" }
+        val call = ready != null && canCallNow()
+        fresh.forEach { if (!(call && it === ready)) notifyPr(it) }
+        if (call) main.post { callAbout(ready!!) }
+    }
+
+    private fun notifyPr(pr: JSONObject) {
+        val repo = pr.optString("repo").substringAfter('/')
+        val title = when (pr.optString("status")) {
+            "ready" -> "✅ $repo: çözüm hazır (#${pr.optInt("issue")})"
+            "nochange" -> "ℹ️ $repo: değişiklik gerekmedi (#${pr.optInt("issue")})"
+            else -> "⚠️ $repo: görev çözülemedi (#${pr.optInt("issue")})"
+        }
+        val hint = if (pr.optString("status") == "ready") "\n\nBirleştirmek için Claude'u ara ve \"çözümü birleştir\" de." else ""
+        Notifier.showIdea(app, title, pr.optString("summary") + hint)
+    }
+
+    private fun prPrompt(pr: JSONObject): String =
+        "[Görev çözücü – bu mesajı Emir yazmadı, sistem notudur] Emir'i, onayladığı bir görevin çözümü hazır olduğu için " +
+            "aradın ve telefonu açtı.\n" +
+            "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, ${pr.optString("repo").substringAfter('/')} projesindeki " +
+            "görevin hazır, iki dakikan var mı?' Başka bir şey söyleme, cevabını bekle.\n" +
+            "2) 'Evet' derse ne yaptığını aşağıdaki özetten en fazla üç kısa, sade cümleyle anlat (teknik terim yok), " +
+            "sonra 'Birleştireyim mi?' diye sor.\n" +
+            "3) 'Evet' ya da 'birleştir' derse merge_pull_request aracını kullan; araç Emir'e onay soracak, sen ayrıca sorma. " +
+            "Sonucu bir cümleyle söyle.\n" +
+            "4) 'Hayır', 'sonra' ya da 'bakacağım' derse 'Tamam, GitHub'da duruyor' de ve end_call ile kapat.\n" +
+            "Bilgiler (okuma, sadece anlamak için): repo=${pr.optString("repo")}, pr_number=${pr.optInt("pr_number")}, " +
+            "issue=${pr.optInt("issue")}, link=${pr.optString("pr_url")}\nÖzet: ${pr.optString("summary")}"
 
     private const val MAX_LOCAL = 40
 }
