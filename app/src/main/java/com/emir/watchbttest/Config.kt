@@ -26,6 +26,9 @@ object Config {
     const val IDEA_CALL_TO = 22
     /** Bir günde en fazla kaç kez fikir için aransın. */
     const val IDEA_MAX_CALLS_PER_DAY = 2
+    /** Emir'in istediği işlerin sonucu için arama saatleri (günlük sınır yok). */
+    const val JOB_CALL_FROM = 8
+    const val JOB_CALL_TO = 23
     /** Arama bu kadar saniye çalıp açılmazsa cevapsız sayılır. */
     const val IDEA_RING_SECONDS = 40
 

@@ -268,7 +268,7 @@ object IdeaInbox {
     }
 
     private fun checkPrs(manual: Boolean) {
-        val res = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/contents/inbox/prs.json", raw = true)
+        val res = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/contents/inbox/jobs.json", raw = true)
         if (res.code == 404) return // görev çözücü henüz hiç çalışmadı
         if (!res.ok) throw RuntimeException("HTTP ${res.code}")
         val arr = JSONArray(res.body)
@@ -285,24 +285,50 @@ object IdeaInbox {
             return
         }
         AppLog.log("Çözüm kutusu: ${fresh.size} yeni sonuç.")
-        val ready = fresh.lastOrNull { it.optString("status") == "ready" }
-        val call = ready != null && canCallNow()
-        fresh.forEach { if (!(call && it === ready)) notifyPr(it) }
-        if (call) main.post { callAbout(ready!!) }
+        // Emir'in kendi istediği işlerin sonucu için günlük arama sınırı uygulanmaz (sadece gece saatleri)
+        val ready = fresh.lastOrNull { it.optString("status") in setOf("ready", "report") }
+        val call = ready != null && canCallForJob()
+        // Rapor linki her durumda bildirim olarak gelsin; kod işinde arama yapılıyorsa bildirim gerekmez
+        fresh.forEach { if (!(call && it === ready && it.optString("status") != "report")) notifyPr(it) }
+        if (call) main.post { callAbout(ready!!, test = true) }
+    }
+
+    private fun canCallForJob(): Boolean {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return h in Config.JOB_CALL_FROM until Config.JOB_CALL_TO && !VoiceSession.active && FakeCallService.current == null
     }
 
     private fun notifyPr(pr: JSONObject) {
-        val repo = pr.optString("repo").substringAfter('/')
+        val name = pr.optString("repo").substringAfter('/').ifBlank { pr.optString("title").take(40) }
         val title = when (pr.optString("status")) {
-            "ready" -> "✅ $repo: çözüm hazır (#${pr.optInt("issue")})"
-            "nochange" -> "ℹ️ $repo: değişiklik gerekmedi (#${pr.optInt("issue")})"
-            else -> "⚠️ $repo: görev çözülemedi (#${pr.optInt("issue")})"
+            "ready" -> "✅ $name: çözüm hazır"
+            "report" -> "📄 Rapor hazır: $name"
+            "nochange" -> "ℹ️ $name: değişiklik gerekmedi"
+            else -> "⚠️ $name: iş tamamlanamadı"
         }
-        val hint = if (pr.optString("status") == "ready") "\n\nBirleştirmek için Claude'u ara ve \"çözümü birleştir\" de." else ""
+        val hint = when (pr.optString("status")) {
+            "ready" -> "\n\nBirleştirmek için Claude'u ara ve \"çözümü birleştir\" de."
+            "report" -> "\n\n" + pr.optString("report_url")
+            else -> ""
+        }
         Notifier.showIdea(app, title, pr.optString("summary") + hint)
     }
 
     private fun prPrompt(pr: JSONObject): String =
+        if (pr.optString("status") == "report") reportPrompt(pr) else codePrompt(pr)
+
+    private fun reportPrompt(job: JSONObject): String =
+        "[Asistan – bu mesajı Emir yazmadı, sistem notudur] Emir'in daha önce istediği iş bitti, bu yüzden onu aradın " +
+            "ve telefonu açtı.\n" +
+            "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, istediğin ${job.optString("title")} hazır, iki dakikan var mı?' " +
+            "Başka bir şey söyleme, cevabını bekle.\n" +
+            "2) 'Evet' derse sonucu aşağıdaki özetten en fazla üç kısa, sade cümleyle anlat. Ayrıntı sorarsa read_report " +
+            "aracıyla raporu oku ve sorusunu cevapla. Raporun linkinin telefonuna bildirim olarak geldiğini söyle.\n" +
+            "3) 'Sonra' derse 'Tamam, rapor GitHub'da duruyor' de ve end_call ile kapat.\n" +
+            "Bilgiler (okuma): job_id=${job.optString("id")}, istek=${job.optString("task").take(400)}\n" +
+            "Özet: ${job.optString("summary")}"
+
+    private fun codePrompt(pr: JSONObject): String =
         "[Görev çözücü – bu mesajı Emir yazmadı, sistem notudur] Emir'i, onayladığı bir görevin çözümü hazır olduğu için " +
             "aradın ve telefonu açtı.\n" +
             "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, ${pr.optString("repo").substringAfter('/')} projesindeki " +

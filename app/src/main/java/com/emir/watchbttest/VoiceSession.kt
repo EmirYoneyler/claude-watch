@@ -15,7 +15,10 @@ import android.speech.SpeechRecognizer
 import com.emir.watchbttest.ideas.IdeaInbox
 import com.emir.watchbttest.tools.AlarmTool
 import com.emir.watchbttest.tools.CreateIssueTool
+import com.emir.watchbttest.tools.DelegateTaskTool
 import com.emir.watchbttest.tools.EndCallTool
+import com.emir.watchbttest.tools.ListProjectsTool
+import com.emir.watchbttest.tools.ReadReportTool
 import com.emir.watchbttest.tools.GetPullRequestsTool
 import com.emir.watchbttest.tools.MergePullRequestTool
 import com.emir.watchbttest.tools.GetIdeasTool
@@ -87,6 +90,7 @@ object VoiceSession {
                 listOf(
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),
                     GetIdeasTool(), CreateIssueTool(), GetPullRequestsTool(), MergePullRequestTool(),
+                    DelegateTaskTool(), ListProjectsTool(), ReadReportTool(),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES
@@ -305,7 +309,8 @@ object VoiceSession {
     private fun finishTurn(myTurn: Int, error: Exception?, elapsedMs: Long, actions: List<String>) {
         if (!active || myTurn != turn) return
         if (error != null) AppLog.log("Claude hatası: ${error.message}")
-        val reply = answer.toString().trim()
+        // Claude bazen işlem notunu taklit edip cevaba yazıyor; geçmişe ve günlüğe temiz cevap girsin
+        val reply = answer.toString().replace(Regex("\\[İşlem kaydı:[^\\]]*\\]?"), "").trim()
 
         if (reply.isEmpty()) {
             // Cevapsız soruyu geçmişten çıkar ki sonraki istekler bozulmasın

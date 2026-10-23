@@ -119,32 +119,105 @@ class CreateIssueTool : AssistantTool {
 }
 
 
-/** idea-scout'taki "Gorevi coz" iş akışını başlatır (Claude Code issue'yu çözüp PR açar). */
-internal fun startSolver(repo: String, issue: Int): Boolean = try {
-    val body = JSONObject().put("ref", "main")
-        .put("inputs", JSONObject().put("repo", repo).put("issue", issue.toString()))
-    val res = GitHub.request("POST", "/repos/${Config.SCOUT_REPO}/actions/workflows/solve.yml/dispatches", body.toString())
+/** idea-scout'taki "Claude gorevi" iş akışını başlatır: Claude Code bulutta işi yapar, bitince telefon arar. */
+internal fun startJob(task: String, repo: String = "", issue: Int? = null, title: String = ""): Boolean = try {
+    val inputs = JSONObject().put("task", task.take(4000)).put("repo", repo)
+        .put("issue", issue?.toString() ?: "").put("title", title.take(70))
+    val body = JSONObject().put("ref", "main").put("inputs", inputs)
+    val res = GitHub.request("POST", "/repos/${Config.SCOUT_REPO}/actions/workflows/agent.yml/dispatches", body.toString())
     AppLog.log(
-        if (res.ok) "Görev çözücü başlatıldı: $repo#$issue"
-        else "Görev çözücü başlatılamadı: HTTP ${res.code} ${res.body.take(150)}"
+        if (res.ok) "İş başlatıldı: ${title.ifBlank { task.take(50) }}"
+        else "İş başlatılamadı: HTTP ${res.code} ${res.body.take(150)}"
     )
     res.ok
 } catch (e: Exception) {
-    AppLog.log("Görev çözücü başlatılamadı: ${e.message}")
+    AppLog.log("İş başlatılamadı: ${e.message}")
     false
+}
+
+internal fun startSolver(repo: String, issue: Int): Boolean =
+    startJob("Bu issue'yu çöz.", repo, issue, "Issue #$issue")
+
+/** Büyük işleri (kod, rapor, araştırma, plan) bulutta Claude Code'a devreder. */
+class DelegateTaskTool : AssistantTool {
+    override val name = "delegate_task"
+    override val description =
+        "Telefonda hemen yapılamayan büyük işleri bulutta Claude Code'a devreder: bir repoda kod yazmak/düzeltmek " +
+            "(PR açar, birleştirme Emir'in onayıyla), mevcut bir issue'yu çözmek, ya da repo gerektirmeyen araştırma, " +
+            "rapor, plan, karşılaştırma, metin hazırlamak. İş 5-30 dakika sürer; bitince telefon Emir'i otomatik arar. " +
+            "task alanına Emir'in istediğini ayrıntılı ve net yaz (konuşmadaki tüm bilgilerle)."
+    override val inputSchema = objectSchema(
+        "task" to stringProp("Yapılacak işin ayrıntılı Türkçe tarifi"),
+        "title" to stringProp("Kısa başlık (en fazla 60 karakter), ör. 'MyMood için rakip analizi raporu'"),
+        "repo" to stringProp("Kod işi ise owner/name (ör. EmirYoneyler/mymood2); araştırma/rapor işi ise boş bırak"),
+        "issue" to intProp("Mevcut bir issue çözülecekse numarası"),
+        required = listOf("task", "title")
+    )
+    override val needsConfirmation = true
+
+    override fun confirmationQuestion(input: JSONObject): String =
+        "${input.optString("title")} işini arka planda başlatıyorum, bitince seni ararım. Onaylıyor musun?"
+
+    override fun run(input: JSONObject): String {
+        val repo = input.optString("repo").trim()
+        val issue = input.optInt("issue", 0).takeIf { it > 0 }
+        val ok = startJob(input.optString("task"), repo, issue, input.optString("title"))
+        return if (ok) "İş başlatıldı. Emir'e bitince arayacağını söyle (genelde 5-30 dakika)."
+        else "İş başlatılamadı; GitHub ayarlarında bir eksik var (token izinleri ya da secret'lar). Emir'e kısaca söyle."
+    }
+}
+
+/** Emir'in GitHub projelerini (repo kartlarını) listeler. */
+class ListProjectsTool : AssistantTool {
+    override val name = "list_projects"
+    override val description =
+        "Emir'in GitHub projelerini kısa özetleriyle listeler (owner/name, ne yaptığı, teknolojiler). " +
+            "Emir bir projeden adıyla ya da tarifiyle bahsettiğinde doğru repoyu bulmak için kullan."
+    override val inputSchema = objectSchema("query" to stringProp("İsteğe bağlı arama kelimesi"))
+
+    override fun run(input: JSONObject): String {
+        val res = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/contents/state/repos.json", raw = true)
+        if (!res.ok) return "Proje listesi alınamadı (HTTP ${res.code})."
+        val cards = JSONObject(res.body)
+        val q = input.optString("query").lowercase().trim()
+        val lines = cards.keys().asSequence().mapNotNull { k ->
+            val c = cards.getJSONObject(k)
+            val line = "- $k [${c.optString("status")}]: ${c.optString("summary")} " +
+                "(${c.optJSONArray("stack")?.let { a -> List(minOf(a.length(), 5)) { a.getString(it) }.joinToString() } ?: ""})"
+            if (q.isEmpty() || line.lowercase().contains(q)) line else null
+        }.toList()
+        return if (lines.isEmpty()) "Eşleşen proje yok." else lines.joinToString("\n")
+    }
+}
+
+/** Biten bir araştırma/rapor işinin raporunu okur. */
+class ReadReportTool : AssistantTool {
+    override val name = "read_report"
+    override val description = "Biten bir rapor işinin tam metnini getirir (job_id verilmezse en son rapor)."
+    override val inputSchema = objectSchema("job_id" to stringProp("İş kimliği (ör. job-123); boşsa en son rapor"))
+
+    override fun run(input: JSONObject): String {
+        val id = input.optString("job_id").trim()
+        val job = IdeaInbox.prs().lastOrNull { (id.isEmpty() || it.optString("id") == id) && it.optString("report_path").isNotBlank() }
+            ?: return "Rapor bulunamadı."
+        val res = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/contents/${job.optString("report_path")}", raw = true)
+        if (!res.ok) return "Rapor okunamadı (HTTP ${res.code})."
+        return res.body.take(12000)
+    }
 }
 
 /** Hazır çözümleri (PR'ları) listeler. */
 class GetPullRequestsTool : AssistantTool {
     override val name = "get_pull_requests"
-    override val description = "Görev çözücünün hazırladığı son çözümleri (PR) listeler: repo, pr_number, durum, özet."
+    override val description = "Arka planda yapılan son işleri listeler (kod işleri/PR'lar ve raporlar): durum, özet, kimlik."
     override val inputSchema = objectSchema()
 
     override fun run(input: JSONObject): String {
         val list = IdeaInbox.prs().takeLast(8).reversed()
-        if (list.isEmpty()) return "Henüz çözüm yok."
+        if (list.isEmpty()) return "Henüz arka planda yapılmış bir iş yok."
         return list.joinToString("\n") {
-            "- repo=${it.optString("repo")} pr_number=${it.optInt("pr_number")} issue=#${it.optInt("issue")} " +
+            "- job_id=${it.optString("id")} ${it.optString("created_at").take(16)} '${it.optString("title")}' " +
+                "repo=${it.optString("repo").ifBlank { "-" }} pr_number=${it.optInt("pr_number")} " +
                 "durum=${it.optString("status")}${if (it.optBoolean("merged")) " (birleştirildi)" else ""}: " +
                 it.optString("summary")
         }
