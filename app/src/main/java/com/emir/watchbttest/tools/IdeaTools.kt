@@ -268,8 +268,9 @@ class MergePullRequestTool : AssistantTool {
 class EndCallTool(private val onEnd: () -> Unit) : AssistantTool {
     override val name = "end_call"
     override val description =
-        "Telefon görüşmesini kapatır (Claude'un son cümlesi okunduktan sonra). Kullanıcı vedalaştığında, " +
-            "müsait olmadığını söylediğinde ya da konuşmanın bittiği belli olduğunda kullan."
+        "Telefon görüşmesini kapatır (Claude'un son cümlesi okunduktan sonra). Sadece kullanıcı açıkça vedalaştığında " +
+            "ya da müsait olmadığını söylediğinde kullan. Kullanıcı bir iş istediyse önce o işi yap (ör. delegate_task), " +
+            "iş istendiği halde sadece bunu çağırma."
     override val inputSchema = objectSchema()
 
     override fun run(input: JSONObject): String {
