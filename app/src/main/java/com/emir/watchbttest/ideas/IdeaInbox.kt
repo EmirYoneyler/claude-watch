@@ -188,7 +188,7 @@ object IdeaInbox {
     }
 
     /** Fikri anlatmak için Claude seni arar. Test butonu da bunu kullanır. */
-    fun callAbout(idea: JSONObject) {
+    fun callAbout(idea: JSONObject, test: Boolean = false) {
         pendingPitch = idea to System.currentTimeMillis()
         if (!CallControl.startClaudeCall(app)) {
             pendingPitch = null
@@ -196,7 +196,8 @@ object IdeaInbox {
             return
         }
         val today = dayFmt.format(Date())
-        prefs.edit().putString("calls_day", today).putInt("calls_count", callsToday() + 1).apply()
+        // Test aramaları günlük sınırdan düşmez
+        if (!test) prefs.edit().putString("calls_day", today).putInt("calls_count", callsToday() + 1).apply()
         AppLog.log("Fikir için aranıyor: ${idea.optString("title")}")
         // Açılmazsa cevapsız say ve bildirim bırak
         main.postDelayed({

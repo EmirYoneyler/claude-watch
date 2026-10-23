@@ -102,7 +102,7 @@ class MainActivity : AppCompatActivity() {
         button(root, "📞 Son fikri anlatsın (test araması)") {
             val last = IdeaInbox.ideas().lastOrNull()
             if (last == null) AppLog.log("Henüz fikir yok. Önce kutuyu kontrol et.")
-            else IdeaInbox.callAbout(last)
+            else IdeaInbox.callAbout(last, test = true)
         }
 
         section(root, "Ses")

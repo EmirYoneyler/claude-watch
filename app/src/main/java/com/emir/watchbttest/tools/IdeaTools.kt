@@ -122,6 +122,6 @@ class EndCallTool(private val onEnd: () -> Unit) : AssistantTool {
 
     override fun run(input: JSONObject): String {
         onEnd()
-        return "Görüşme son cümleden sonra kapanacak. Sadece kısa bir veda cümlesi söyle."
+        return "Görüşme kapanacak. Veda cümlesini zaten söylediysen hiçbir şey yazma; söylemediysen tek kısa cümle yeter."
     }
 }
