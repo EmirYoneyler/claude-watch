@@ -1,0 +1,407 @@
+package com.emir.watchbttest
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import com.emir.watchbttest.tools.AlarmTool
+import com.emir.watchbttest.tools.MusicTool
+import com.emir.watchbttest.tools.TimerTool
+import com.emir.watchbttest.tools.ToolRegistry
+import com.emir.watchbttest.tools.WeatherTool
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * Sesli sohbet döngüsü: dinle -> Claude'a sor -> cevabı cümle cümle oku -> tekrar dinle.
+ *
+ * Bütün durum ana iş parçacığında değişir; Claude istekleri arka planda çalışır ve
+ * sonuçlarını ana iş parçacığına gönderir. Her soru bir "tur" numarası alır; eski
+ * turlardan gelen geç cevaplar yok sayılır.
+ */
+object VoiceSession {
+
+    /** true ise bir sonraki cevaplanan Claude araması sohbeti başlatır. */
+    @Volatile
+    var armed = false
+
+    @Volatile
+    var active = false
+        private set
+
+    private val main = Handler(Looper.getMainLooper())
+    private val tr = Locale("tr", "TR")
+
+    private lateinit var app: Context
+    private lateinit var speaker: Speaker
+    private lateinit var claude: ClaudeClient
+    private lateinit var music: MusicTool
+    private var recognizer: SpeechRecognizer? = null
+    private var listening = false
+    private var emptyTries = 0
+    private val history = ArrayList<JSONObject>()
+
+    // ---- Tur durumu (yalnızca ana iş parçacığı) ----
+    private var turn = 0
+    private var pendingUtterances = 0
+    private var answerDone = false
+    private var fillerSaid = false
+    private var utteranceSeq = 0
+    private val answer = StringBuilder()
+
+    // ---- Onay bekleyen işlem ----
+    private var pendingConfirm: CompletableFuture<Boolean>? = null
+
+    private val beep: ToneGenerator? by lazy {
+        try { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 70) } catch (e: Exception) { null }
+    }
+
+    fun init(context: Context) {
+        if (::app.isInitialized) return
+        app = context.applicationContext
+        speaker = Speaker(app) { id -> main.post { onUtteranceDone(id) } }
+        music = MusicTool(app)
+        claude = ClaudeClient(
+            BuildConfig.ANTHROPIC_API_KEY,
+            ToolRegistry(
+                listOf(WeatherTool(), music, TimerTool(app), AlarmTool(app)),
+                Config.WEB_SEARCH_MAX_USES
+            )
+        )
+    }
+
+    private val ready get() = ::app.isInitialized
+
+    fun nextVoice() = main.post { if (ready) speaker.nextVoice() }
+
+    fun nextRate() = main.post { if (ready) speaker.nextRate() }
+
+    // ---------- Oturum ----------
+
+    fun start() = main.post {
+        if (!ready || active) return@post
+        armed = false
+        active = true
+        turn++
+        history.clear()
+        emptyTries = 0
+        music.clearPending()
+        AppLog.log("=== Sohbet başladı ===")
+        WatchLink.status("Görüşme sürüyor")
+        // Saatin ses kanalının oturması için kısa bir bekleme
+        main.postDelayed({
+            if (active) {
+                routeAudioToWatch()
+                say("Merhaba, dinliyorum.", ID_LISTEN)
+            }
+        }, 1200)
+    }
+
+    fun stop() = main.post {
+        if (!active) return@post
+        active = false
+        turn++ // akmakta olan cevabı geçersiz kıl
+        listening = false
+        recognizer?.destroy()
+        recognizer = null
+        speaker.stop()
+        pendingConfirm?.complete(false)
+        pendingConfirm = null
+        AppLog.log("=== Sohbet bitti ===")
+        WatchLink.status("Hazır")
+        // İstenen şarkı varsa görüşme kapandıktan sonra çal
+        main.postDelayed({ music.playPending() }, 900)
+    }
+
+    /** Aramayı kapatır; bu da [stop]'u tetikler. */
+    private fun hangUp() {
+        if (FakeCallService.current != null) CallControl.hangUp() else stop()
+    }
+
+    // ---------- Konuşma (TTS) ----------
+
+    /** Tek seferlik konuşma (öncekileri keser). Bittiğinde [id]'ye göre davranılır. */
+    private fun say(text: String, id: String) {
+        if (!speaker.speak(text, id, flush = true)) onUtteranceDone(id)
+    }
+
+    /** Cevap cümlesini sıraya ekler. */
+    private fun speakChunk(myTurn: Int, text: String) {
+        if (!active || myTurn != turn) return
+        val clean = text.replace(Regex("\\[İşlem kaydı:[^\\]]*\\]?"), "").replace(Regex("[*#_`]"), "").trim()
+        if (clean.isEmpty()) return
+        pendingUtterances++
+        if (!speaker.speak(clean, "t${myTurn}_${utteranceSeq++}")) pendingUtterances--
+    }
+
+    private fun onUtteranceDone(id: String) {
+        when {
+            id == ID_BYE -> hangUp()
+            id == ID_LISTEN -> if (active) listen()
+            id.startsWith("t") -> {
+                val t = id.removePrefix("t").substringBefore("_").toIntOrNull()
+                if (t == turn) {
+                    pendingUtterances = (pendingUtterances - 1).coerceAtLeast(0)
+                    checkTurnEnd()
+                }
+            }
+        }
+    }
+
+    /** Okunacak bir şey kalmadıysa sıradaki adıma geç. */
+    private fun checkTurnEnd() {
+        if (!active || pendingUtterances > 0) return
+        if (pendingConfirm != null) {
+            if (!listening) listen() // onay sorusu okundu, cevabı dinle
+            return
+        }
+        if (!answerDone) return
+        answerDone = false
+        if (music.pending != null) hangUp() else listen()
+    }
+
+    // ---------- Dinleme (ses tanıma) ----------
+
+    private fun listen() {
+        if (!active) return
+        if (!SpeechRecognizer.isRecognitionAvailable(app)) {
+            AppLog.log("Bu telefonda ses tanıma servisi yok (Google uygulaması gerekli).")
+            return
+        }
+        recognizer?.destroy()
+        listening = true
+        recognizer = SpeechRecognizer.createSpeechRecognizer(app).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    beep?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+                }
+
+                override fun onResults(results: Bundle?) {
+                    listening = false
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty()
+                    onHeard(text)
+                }
+
+                override fun onError(error: Int) {
+                    listening = false
+                    if (!active) return
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        emptyTries++
+                        when {
+                            pendingConfirm != null -> answerConfirm(false)
+                            emptyTries >= 3 -> say("Bir şey duyamadım, kapatıyorum.", ID_BYE)
+                            else -> listen()
+                        }
+                    } else {
+                        AppLog.log("Ses tanıma hatası: ${recognizerError(error)}")
+                        val wait = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 2000L else 1000L
+                        main.postDelayed({ if (active && !listening) listen() }, wait)
+                    }
+                }
+
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                // Sustuktan yaklaşık 1 sn sonra bitir
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
+            })
+        }
+    }
+
+    private fun onHeard(text: String) {
+        if (!active) return
+        if (text.isBlank()) {
+            listen()
+            return
+        }
+        emptyTries = 0
+        AppLog.log("Sen: $text")
+
+        if (pendingConfirm != null) {
+            answerConfirm(isYes(text))
+            return
+        }
+
+        WatchLink.record('U', text)
+        if (isGoodbye(text)) {
+            say("Görüşürüz!", ID_BYE)
+            return
+        }
+        ask(text)
+    }
+
+    // ---------- Claude'a soru ----------
+
+    private fun ask(text: String) {
+        turn++
+        val myTurn = turn
+        pendingUtterances = 0
+        answerDone = false
+        fillerSaid = false
+        answer.setLength(0)
+
+        history.add(JSONObject().put("role", "user").put("content", text))
+        trimHistory()
+        val msgs = JSONArray(history)
+        val started = System.currentTimeMillis()
+
+        thread(name = "claude-turn-$myTurn") {
+            var actions: List<String> = emptyList()
+            val error = try {
+                actions = claude.ask(msgs, listenerFor(myTurn))
+                null
+            } catch (e: Exception) {
+                e
+            }
+            main.post { finishTurn(myTurn, error, System.currentTimeMillis() - started, actions) }
+        }
+    }
+
+    private fun finishTurn(myTurn: Int, error: Exception?, elapsedMs: Long, actions: List<String>) {
+        if (!active || myTurn != turn) return
+        if (error != null) AppLog.log("Claude hatası: ${error.message}")
+        val reply = answer.toString().trim()
+
+        if (reply.isEmpty()) {
+            // Cevapsız soruyu geçmişten çıkar ki sonraki istekler bozulmasın
+            if (history.lastOrNull()?.optString("role") == "user") history.removeAt(history.lastIndex)
+            if (error != null) speakChunk(myTurn, spokenError(error))
+        } else {
+            // Yapılan işlemleri de sakla: yoksa Claude sonraki turda "alarmı kurmamışım" sanıp tekrar kurar
+            val note = if (actions.isEmpty()) "" else "\n[İşlem kaydı: ${actions.joinToString(" | ")}]"
+            history.add(JSONObject().put("role", "assistant").put("content", reply + note))
+            AppLog.log("Claude ($elapsedMs ms): $reply")
+            Notifier.showReply(app, reply)
+            WatchLink.record('C', reply)
+        }
+        answerDone = true
+        checkTurnEnd()
+    }
+
+    private fun listenerFor(myTurn: Int) = object : ClaudeClient.Listener {
+        override fun onSentence(text: String) {
+            main.post {
+                if (myTurn == turn) {
+                    answer.append(text).append(' ')
+                    speakChunk(myTurn, text)
+                }
+            }
+        }
+
+        override fun onToolStart(name: String) {
+            main.post {
+                if (myTurn == turn && !fillerSaid && answer.isEmpty()) {
+                    fillerSaid = true
+                    speakChunk(myTurn, if (name == "web_search") "Bir bakayım." else "Hemen bakıyorum.")
+                }
+            }
+        }
+
+        override fun onRetryWait(seconds: Int) {
+            main.post {
+                if (myTurn == turn && answer.isEmpty()) {
+                    speakChunk(myTurn, "Biraz yoğunluk var, birkaç saniye bekliyorum.")
+                }
+            }
+        }
+
+        override fun confirm(question: String): Boolean {
+            val f = CompletableFuture<Boolean>()
+            main.post {
+                if (!active || myTurn != turn) {
+                    f.complete(false)
+                } else {
+                    pendingConfirm = f
+                    speakChunk(myTurn, question)
+                }
+            }
+            return try {
+                f.get(45, TimeUnit.SECONDS)
+            } catch (e: Exception) {
+                main.post { if (pendingConfirm === f) pendingConfirm = null }
+                false
+            }
+        }
+    }
+
+    private fun answerConfirm(yes: Boolean) {
+        val f = pendingConfirm ?: return
+        pendingConfirm = null
+        AppLog.log(if (yes) "Onaylandı." else "Onaylanmadı.")
+        f.complete(yes)
+    }
+
+    // ---------- Yardımcılar ----------
+
+    /** Geçmişi sınırla; ilk mesajın her zaman kullanıcıdan olmasını sağla. */
+    private fun trimHistory() {
+        val max = Config.HISTORY_TURNS * 2
+        while (history.size > max) history.removeAt(0)
+        while (history.isNotEmpty() && history[0].optString("role") != "user") history.removeAt(0)
+    }
+
+    private fun spokenError(e: Exception): String {
+        val m = e.message.orEmpty()
+        return when {
+            m.contains("kredi") -> "API kredin bitmiş görünüyor. Konsoldan kredi yüklemen gerekiyor."
+            m.contains("401") || m.contains("anahtar") -> "API anahtarında bir sorun var."
+            m.contains("bağlantı") -> "İnternete ulaşamadım. Telefonun bağlantısını kontrol eder misin?"
+            else -> "Claude'a şu an ulaşamadım. Bir daha sorar mısın?"
+        }
+    }
+
+    private fun isGoodbye(text: String): Boolean {
+        val t = text.lowercase(tr).trim().trimEnd('.', '!')
+        return t in setOf("kapat", "aramayı kapat", "telefonu kapat", "bitir", "bay bay") ||
+                listOf("görüşürüz", "hoşça kal", "güle güle").any { t.contains(it) }
+    }
+
+    private fun isYes(text: String): Boolean {
+        val t = text.lowercase(tr)
+        if (listOf("hayır", "yapma", "iptal", "istemiyorum", "vazgeç").any { t.contains(it) }) return false
+        return listOf("evet", "onay", "tamam", "olur", "yap", "kabul").any { t.contains(it) }
+    }
+
+    private fun routeAudioToWatch() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val watch = am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        if (watch == null) AppLog.log("Saat ses cihazı listesinde yok; ses telefondan çıkabilir.")
+        else AppLog.log("Ses saate yönlendirildi: ${am.setCommunicationDevice(watch)}")
+    }
+
+    private fun recognizerError(e: Int) = when (e) {
+        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "internet"
+        SpeechRecognizer.ERROR_AUDIO -> "ses kaydı"
+        SpeechRecognizer.ERROR_CLIENT -> "istemci"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "meşgul"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "izin"
+        SpeechRecognizer.ERROR_SERVER -> "sunucu"
+        else -> "kod $e"
+    }
+
+    private const val ID_LISTEN = "listen"
+    private const val ID_BYE = "bye"
+}

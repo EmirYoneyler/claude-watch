@@ -1,0 +1,80 @@
+package com.emir.watchbttest.tools
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Claude'un kullanabileceği bir yetenek (araç).
+ *
+ * Yeni bir yetenek eklemek için bu arayüzü uygulayan bir sınıf yazıp
+ * VoiceSession içindeki araç listesine eklemek yeterli.
+ */
+interface AssistantTool {
+
+    /** Claude'un aracı çağırırken kullandığı ad (ör. "get_weather"). */
+    val name: String
+
+    /** Claude'a aracın ne işe yaradığını anlatan açıklama. */
+    val description: String
+
+    /** Girdi şeması (JSON Schema). */
+    val inputSchema: JSONObject
+
+    /**
+     * true ise araç çalışmadan önce kullanıcıdan sesli onay istenir.
+     * Para, mesaj gönderme, satın alma gibi geri alınamaz işlemler için true yap.
+     */
+    val needsConfirmation: Boolean get() = false
+
+    /** Onay istenirken kullanıcıya okunacak soru. */
+    fun confirmationQuestion(input: JSONObject): String = "Bunu yapmamı onaylıyor musun?"
+
+    /** Aracı çalıştırır ve sonucu Claude'a gidecek düz metin olarak döndürür. Arka planda çağrılır. */
+    fun run(input: JSONObject): String
+
+    fun definition(): JSONObject = JSONObject()
+        .put("name", name)
+        .put("description", description)
+        .put("input_schema", inputSchema)
+}
+
+/** Araçların listesi ve Claude'a gönderilecek tanımları. */
+class ToolRegistry(private val tools: List<AssistantTool>, private val webSearchMaxUses: Int) {
+
+    fun find(name: String): AssistantTool? = tools.firstOrNull { it.name == name }
+
+    /** API isteğindeki "tools" alanı: bizim araçlar + Anthropic'in internet araması. */
+    fun definitions(): JSONArray {
+        val arr = JSONArray()
+        if (webSearchMaxUses > 0) {
+            arr.put(
+                JSONObject()
+                    .put("type", "web_search_20250305")
+                    .put("name", "web_search")
+                    .put("max_uses", webSearchMaxUses)
+                    .put("allowed_callers", JSONArray().put("direct"))
+                    .put(
+                        "user_location", JSONObject()
+                            .put("type", "approximate")
+                            .put("country", "TR")
+                            .put("timezone", "Europe/Istanbul")
+                    )
+            )
+        }
+        tools.forEach { arr.put(it.definition()) }
+        return arr
+    }
+}
+
+/** Şema yazmayı kısaltan küçük yardımcılar. */
+internal fun objectSchema(vararg props: Pair<String, JSONObject>, required: List<String> = emptyList()): JSONObject {
+    val p = JSONObject()
+    props.forEach { (k, v) -> p.put(k, v) }
+    return JSONObject().put("type", "object").put("properties", p).put("required", JSONArray(required))
+}
+
+internal fun stringProp(description: String): JSONObject =
+    JSONObject().put("type", "string").put("description", description)
+
+internal fun intProp(description: String): JSONObject =
+    JSONObject().put("type", "integer").put("description", description)

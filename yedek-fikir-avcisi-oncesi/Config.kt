@@ -1,0 +1,28 @@
+package com.emir.watchbttest
+
+/** Uygulamanın tüm ayarları tek yerde. */
+object Config {
+
+    // ---- Claude ----
+    /** Hızlı ve ucuz model. Daha zeki cevap için "claude-sonnet-5-5" yapılabilir. */
+    const val MODEL = "claude-haiku-5-5"
+    /**
+     * API bir üst sınır istiyor; pratikte sınırsız olacak kadar yüksek tutuldu.
+     * Cevabın uzunluğunu sistem mesajı belirler. Kullanılmayan kısım ücretlendirilmez.
+     */
+    const val MAX_TOKENS = 16000
+    /** Hafızada tutulacak son soru-cevap sayısı (maliyeti düşük tutar). */
+    const val HISTORY_TURNS = 10
+    /** Bir soruda en fazla kaç internet araması yapılsın. */
+    const val WEB_SEARCH_MAX_USES = 1
+
+    // ---- Arama (sahte telefon görüşmesi) ----
+    /** Rehberde "Claude" kişisine kaydedilen numara. */
+    const val CLAUDE_NUMBER = "0000000"
+    const val PHONE_ACCOUNT_ID = "claude"
+
+    // ---- Saat uygulaması (Wear Engine) ----
+    const val WATCH_PKG = "com.emir.claudewatch"
+    /** Saat uygulaması imzalanınca doldurulacak: "<bundleName>_<açık anahtar>". */
+    const val WATCH_FINGERPRINT = ""
+}

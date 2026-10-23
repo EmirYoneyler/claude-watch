@@ -1,0 +1,158 @@
+package com.emir.watchbttest
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.huawei.wearengine.HiWear
+import com.huawei.wearengine.auth.AuthCallback
+import com.huawei.wearengine.auth.Permission
+import com.huawei.wearengine.device.Device
+import com.huawei.wearengine.p2p.Message
+import com.huawei.wearengine.p2p.P2pClient
+import com.huawei.wearengine.p2p.Receiver
+import com.huawei.wearengine.p2p.SendCallback
+
+/**
+ * Telefon <-> saat (ClaudeWatch uygulaması) mesajlaşması, Huawei Wear Engine ile.
+ *
+ * Protokol (düz metin, "TÜR|metin"):
+ *   telefon -> saat:  "U|..." kullanıcının söylediği, "C|..." Claude'un cevabı,
+ *                     "S|..." durum yazısı, "H|" geçmiş başlıyor (ekranı temizle)
+ *   saat -> telefon:  "HELLO" (uygulama açıldı, geçmişi gönder), "TALK" (Claude'u ara)
+ */
+object WatchLink {
+
+    private const val MAX_HISTORY = 20   // saate gönderilecek en fazla mesaj
+    private const val MAX_BYTES = 900    // tek mesajın üst sınırı (saatin belleği küçük)
+    private const val SEND_OK = 207
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var app: Context
+    private var p2p: P2pClient? = null
+
+    @Volatile
+    private var device: Device? = null
+    private val history = ArrayDeque<Pair<Char, String>>()
+
+    val isConnected: Boolean get() = device != null
+
+    private val receiver = object : Receiver {
+        override fun onReceiveMessage(message: Message) {
+            val text = String(message.data ?: ByteArray(0), Charsets.UTF_8).trim()
+            main.post { onMessageFromWatch(text) }
+        }
+    }
+
+    fun init(context: Context) {
+        if (::app.isInitialized) return
+        app = context.applicationContext
+    }
+
+    /** İzin ister, bağlı saati bulur ve saatten gelen mesajları dinlemeye başlar. */
+    fun connect(context: Context) {
+        init(context)
+        if (Config.WATCH_FINGERPRINT.isBlank()) {
+            AppLog.log("Not: saat uygulamasının parmak izi henüz girilmedi (Config.kt). Yine de deneniyor.")
+        }
+        HiWear.getAuthClient(app).requestPermission(object : AuthCallback {
+            override fun onOk(granted: Array<out Permission>?) {
+                AppLog.log("Wear Engine izni verildi: ${granted?.joinToString { it.name } ?: "-"}")
+                findWatch()
+            }
+
+            override fun onCancel() {
+                AppLog.log("Wear Engine izni iptal edildi.")
+            }
+        }, Permission.DEVICE_MANAGER)
+            .addOnFailureListener { e -> AppLog.log("Wear Engine izin hatası: ${e.message}") }
+    }
+
+    private fun findWatch() {
+        HiWear.getDeviceClient(app).bondedDevices
+            .addOnSuccessListener { list ->
+                list?.forEach { AppLog.log("Cihaz: ${it.name} (${it.model}), bağlı: ${it.isConnected}") }
+                val d = list?.firstOrNull { it.isConnected }
+                if (d == null) {
+                    AppLog.log("Bağlı Huawei saati bulunamadı. Huawei Health açık ve saat bağlı mı?")
+                    return@addOnSuccessListener
+                }
+                val client = HiWear.getP2pClient(app).apply {
+                    setPeerPkgName(Config.WATCH_PKG)
+                    setPeerFingerPrint(Config.WATCH_FINGERPRINT)
+                }
+                p2p = client
+
+                client.isAppInstalled(d, Config.WATCH_PKG)
+                    .addOnSuccessListener { ok -> AppLog.log("ClaudeWatch saatte kurulu mu: $ok") }
+                    .addOnFailureListener { e -> AppLog.log("Kurulum kontrolü başarısız: ${e.message}") }
+
+                client.registerReceiver(d, receiver)
+                    .addOnSuccessListener {
+                        device = d
+                        AppLog.log("Saat bağlandı: ${d.name}")
+                        status("Telefona bağlandı")
+                    }
+                    .addOnFailureListener { e -> AppLog.log("Saatten mesaj alıcısı kurulamadı: ${e.message}") }
+            }
+            .addOnFailureListener { e -> AppLog.log("Cihaz listesi alınamadı: ${e.message}") }
+    }
+
+    // ---------- Telefondan saate ----------
+
+    /** Konuşma mesajını geçmişe ekler; saat bağlıysa gönderir. kind: 'U' kullanıcı, 'C' Claude. */
+    fun record(kind: Char, text: String) {
+        history.addLast(kind to text)
+        while (history.size > MAX_HISTORY) history.removeFirst()
+        send(kind, text)
+    }
+
+    /** Saatteki durum satırını günceller. */
+    fun status(text: String) = send('S', text)
+
+    private fun send(kind: Char, text: String) {
+        val d = device ?: return
+        val c = p2p ?: return
+        val msg = Message.Builder().setPayload(truncateUtf8("$kind|$text", MAX_BYTES)).build()
+        c.send(d, msg, object : SendCallback {
+            override fun onSendResult(resultCode: Int) {
+                if (resultCode != SEND_OK) AppLog.log("Saate gönderim sonucu: $resultCode")
+            }
+
+            override fun onSendProgress(progress: Long) {}
+        }).addOnFailureListener { e -> AppLog.log("Saate gönderilemedi: ${e.message}") }
+    }
+
+    private fun truncateUtf8(s: String, maxBytes: Int): ByteArray {
+        val b = s.toByteArray(Charsets.UTF_8)
+        if (b.size <= maxBytes) return b
+        var cut = maxBytes - 3
+        // Çok baytlı bir karakterin (ş, ğ, ı...) ortasından kesme
+        while (cut > 0 && (b[cut].toInt() and 0xC0) == 0x80) cut--
+        return b.copyOf(cut) + "...".toByteArray(Charsets.UTF_8)
+    }
+
+    // ---------- Saatten telefona ----------
+
+    private fun onMessageFromWatch(text: String) {
+        AppLog.log("Saatten mesaj: $text")
+        when (text) {
+            "HELLO" -> sendHistory()
+            "TALK" -> {
+                if (CallControl.startClaudeCall(app)) status("Claude arıyor, aramayı aç")
+                else status(if (VoiceSession.active) "Görüşme zaten sürüyor" else "Arama başlatılamadı")
+            }
+        }
+    }
+
+    /** Saat uygulaması açılınca geçmişi sırayla gönderir (saati boğmamak için aralıklı). */
+    private fun sendHistory() {
+        send('H', "")
+        val items = history.toList()
+        items.forEachIndexed { i, (kind, text) ->
+            main.postDelayed({ send(kind, text) }, 300L * (i + 1))
+        }
+        main.postDelayed({
+            status(if (VoiceSession.active) "Görüşme sürüyor" else "Hazır")
+        }, 300L * (items.size + 1))
+    }
+}

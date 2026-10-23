@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Android 11 ve altı -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <!-- Android 12+ -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Claude API için -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Claude cevaplarını bildirim olarak gösterip saate iletmek için -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alarm / zamanlayıcı kurma -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Arka plandan müzik/alarm uygulamasını açabilmek için -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Android 11+: ses tanıma ve sesli okuma servislerini görebilmek için -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- Wear Engine, saatle Huawei Health üzerinden konuşur -->
+        <package android:name="com.huawei.health" />
+    </queries>
+
+    <application
+        android:label="Watch BT Test"
+        android:theme="@style/Theme.AppCompat.DayNight">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Sahte arama servisi (sistem tarafından yönetilen arama hesabı) -->
+        <service
+            android:name=".FakeCallService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+
+        <!-- Saatten "Claude" aranınca aramayı uygulamaya yönlendirir -->
+        <service
+            android:name=".ClaudeRedirectService"
+            android:exported="true"
+            android:permission="android.permission.BIND_CALL_REDIRECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallRedirectionService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

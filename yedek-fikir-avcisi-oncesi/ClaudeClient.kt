@@ -1,0 +1,339 @@
+package com.emir.watchbttest
+
+import com.emir.watchbttest.tools.ToolRegistry
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Claude Messages API istemcisi: akışlı (streaming) cevap, araç döngüsü,
+ * geçici hatalarda tekrar deneme. Sesle ilgili hiçbir şey bilmez; olayları
+ * [Listener] üzerinden bildirir. Bütün metotları arka plan iş parçacığında çağrılır.
+ */
+class ClaudeClient(
+    private val apiKey: String,
+    private val tools: ToolRegistry
+) {
+
+    interface Listener {
+        /** Cevabın okunmaya hazır bir cümlesi geldi. */
+        fun onSentence(text: String)
+
+        /** Claude bir araç (internet araması dahil) kullanmaya başladı. */
+        fun onToolStart(name: String)
+
+        /** Sunucu yoğun; bu kadar saniye beklenip tekrar denenecek. */
+        fun onRetryWait(seconds: Int)
+
+        /** Onay gerektiren işlem: kullanıcıya sor, cevabı döndür (bekletir). */
+        fun confirm(question: String): Boolean
+    }
+
+    class ApiException(message: String, val retryable: Boolean, val waitMs: Long = 0) : Exception(message)
+
+    /**
+     * Konuşma geçmişini gönderir; araç gerekiyorsa çalıştırıp devam eder.
+     * Hata durumunda istisna fırlatır. Bu turda çalıştırılan araçların kısa kaydını
+     * döndürür; sonraki turlarda Claude ne yaptığını hatırlasın diye geçmişe eklenir.
+     */
+    fun ask(history: JSONArray, listener: Listener): List<String> {
+        val msgs = JSONArray(history.toString()) // kopya; araç adımları buraya eklenir
+        val actions = mutableListOf<String>()
+        repeat(MAX_STEPS) {
+            val (content, stop) = streamWithRetry(msgs, listener)
+            when (stop) {
+                "tool_use" -> {
+                    msgs.put(JSONObject().put("role", "assistant").put("content", content))
+                    msgs.put(JSONObject().put("role", "user").put("content", runClientTools(content, listener, actions)))
+                }
+                // Uzun süren internet araması duraklatıldı: aynı içerikle devam ettir
+                "pause_turn" -> msgs.put(JSONObject().put("role", "assistant").put("content", content))
+                "max_tokens" -> {
+                    AppLog.log("Uyarı: cevap uzunluk sınırına takılıp kesildi (Config.MAX_TOKENS).")
+                    listener.onSentence("Cevap çok uzadı, burada kesiyorum.")
+                    return actions
+                }
+                else -> return actions
+            }
+        }
+        listener.onSentence("Bu biraz uzun sürdü, tekrar sorar mısın?")
+        return actions
+    }
+
+    private fun runClientTools(content: JSONArray, listener: Listener, actions: MutableList<String>): JSONArray {
+        val results = JSONArray()
+        for (i in 0 until content.length()) {
+            val block = content.getJSONObject(i)
+            if (block.optString("type") != "tool_use") continue
+            val name = block.getString("name")
+            val input = block.optJSONObject("input") ?: JSONObject()
+            val tool = tools.find(name)
+            AppLog.log("Araç: $name $input")
+            val (output, isError) = when {
+                tool == null -> "Bilinmeyen araç: $name" to true
+                tool.needsConfirmation && !listener.confirm(tool.confirmationQuestion(input)) ->
+                    "Kullanıcı bu işlemi onaylamadı; yapılmadı." to false
+                else -> try {
+                    tool.run(input) to false
+                } catch (e: Exception) {
+                    AppLog.log("Araç hatası ($name): ${e.message}")
+                    "Araç çalışırken hata oldu: ${e.message}" to true
+                }
+            }
+            actions += "$name $input -> ${output.take(ACTION_NOTE_MAX)}"
+            results.put(
+                JSONObject()
+                    .put("type", "tool_result")
+                    .put("tool_use_id", block.getString("id"))
+                    .put("content", output)
+                    .put("is_error", isError)
+            )
+        }
+        return results
+    }
+
+    /** Henüz kullanıcıya hiçbir şey okunmadıysa geçici hatalarda tekrar dener. */
+    private fun streamWithRetry(msgs: JSONArray, listener: Listener): Pair<JSONArray, String> {
+        var last: Exception? = null
+        for (attempt in 1..MAX_ATTEMPTS) {
+            var emitted = false
+            val wrapped = object : Listener by listener {
+                override fun onSentence(text: String) {
+                    emitted = true
+                    listener.onSentence(text)
+                }
+            }
+            try {
+                return streamOnce(msgs, wrapped)
+            } catch (e: ApiException) {
+                if (!e.retryable || emitted || attempt == MAX_ATTEMPTS) throw e
+                last = e
+                val wait = maxOf(e.waitMs, 2_000L * attempt).coerceAtMost(30_000L)
+                AppLog.log("API denemesi $attempt: ${e.message}. ${wait / 1000} sn sonra tekrar.")
+                if (wait >= 5_000L) listener.onRetryWait((wait / 1000).toInt())
+                Thread.sleep(wait)
+            } catch (e: IOException) {
+                if (emitted || attempt == MAX_ATTEMPTS) {
+                    throw ApiException("bağlantı hatası (${e.javaClass.simpleName}: ${e.message})", true)
+                }
+                last = e
+                AppLog.log("API denemesi $attempt: bağlantı hatası (${e.javaClass.simpleName}). Tekrar deneniyor.")
+                Thread.sleep(1_500L * attempt)
+            }
+        }
+        throw last ?: ApiException("bilinmeyen hata", false)
+    }
+
+    /**
+     * Tek bir akışlı istek. Metin geldikçe cümleleri bildirir; sonunda araç
+     * döngüsü için cevabın tam içeriğini ve stop_reason'ı döndürür.
+     */
+    private fun streamOnce(msgs: JSONArray, listener: Listener): Pair<JSONArray, String> {
+        if (apiKey.isBlank()) throw ApiException("API anahtarı boş (local.properties'e ekle)", false)
+
+        val body = JSONObject()
+            .put("model", Config.MODEL)
+            .put("max_tokens", Config.MAX_TOKENS)
+            .put("stream", true)
+            .put("system", systemPrompt())
+            .put("tools", tools.definitions())
+            .put("messages", msgs)
+
+        val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            setRequestProperty("x-api-key", apiKey)
+            setRequestProperty("anthropic-version", "2023-06-01")
+            setRequestProperty("content-type", "application/json")
+            setRequestProperty("accept", "text/event-stream")
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+
+            val code = conn.responseCode
+            if (code !in 200..299) throw httpError(conn, code)
+
+            val blocks = sortedMapOf<Int, JSONObject>()
+            val jsonParts = mutableMapOf<Int, StringBuilder>()
+            val splitter = SentenceSplitter { listener.onSentence(it) }
+            var stopReason = "end_turn"
+
+            val reader = conn.inputStream.bufferedReader(Charsets.UTF_8)
+            try {
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (!line.startsWith("data:")) continue
+                    val data = line.substring(5).trim()
+                    if (data.isEmpty()) continue
+                    val ev = JSONObject(data)
+                    when (ev.optString("type")) {
+                        "content_block_start" -> {
+                            val idx = ev.getInt("index")
+                            val block = ev.getJSONObject("content_block")
+                            blocks[idx] = block
+                            val type = block.optString("type")
+                            if (type == "tool_use" || type == "server_tool_use") {
+                                splitter.flush()
+                                jsonParts[idx] = StringBuilder()
+                                listener.onToolStart(block.optString("name"))
+                            }
+                        }
+                        "content_block_delta" -> {
+                            val idx = ev.getInt("index")
+                            val block = blocks[idx] ?: continue
+                            val delta = ev.getJSONObject("delta")
+                            when (delta.optString("type")) {
+                                "text_delta" -> {
+                                    val piece = delta.optString("text")
+                                    block.put("text", block.optString("text") + piece)
+                                    splitter.add(piece)
+                                }
+                                "input_json_delta" -> jsonParts[idx]?.append(delta.optString("partial_json"))
+                                // Claude'un düşünme bloğu: araç döngüsünde aynen geri gönderilmesi
+                                // gerektiği için metni ve imzası eksiksiz toplanmalı
+                                "thinking_delta" ->
+                                    block.put("thinking", block.optString("thinking") + delta.optString("thinking"))
+                                "signature_delta" ->
+                                    block.put("signature", block.optString("signature") + delta.optString("signature"))
+                                "citations_delta" -> {
+                                    val arr = block.optJSONArray("citations")
+                                        ?: JSONArray().also { block.put("citations", it) }
+                                    delta.optJSONObject("citation")?.let { arr.put(it) }
+                                }
+                            }
+                        }
+                        "content_block_stop" -> {
+                            val idx = ev.getInt("index")
+                            val block = blocks[idx]
+                            jsonParts.remove(idx)?.let { sb ->
+                                val raw = sb.toString().trim()
+                                block?.put("input", if (raw.isEmpty()) JSONObject() else JSONObject(raw))
+                            }
+                            if (block?.optString("type") == "text") splitter.flush()
+                        }
+                        "message_delta" -> {
+                            val sr = ev.optJSONObject("delta")?.optString("stop_reason").orEmpty()
+                            if (sr.isNotEmpty() && sr != "null") stopReason = sr
+                        }
+                        "error" -> {
+                            val err = ev.optJSONObject("error")
+                            val type = err?.optString("type").orEmpty()
+                            val retry = type == "overloaded_error" || type == "api_error" || type == "rate_limit_error"
+                            throw ApiException("akış hatası: $type ${err?.optString("message").orEmpty()}", retry)
+                        }
+                    }
+                }
+            } finally {
+                reader.close()
+            }
+            splitter.flush()
+
+            // Boş metin blokları geri gönderilince API hata verir; ayıkla
+            val content = blocks.values.filter {
+                !(it.optString("type") == "text" && it.optString("text").isBlank())
+            }
+            return JSONArray(content) to stopReason
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun httpError(conn: HttpURLConnection, code: Int): ApiException {
+        val raw = try {
+            conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        } catch (e: IOException) {
+            ""
+        }
+        val msg = try {
+            JSONObject(raw).optJSONObject("error")?.optString("message")
+        } catch (e: Exception) {
+            null
+        } ?: raw.take(200)
+        val retryAfterMs = ((conn.getHeaderField("retry-after")?.toDoubleOrNull() ?: 0.0) * 1000).toLong()
+        val why = when {
+            code == 401 -> "API anahtarı geçersiz (401)"
+            code == 400 -> "istek hatalı (400)"
+            code == 402 || msg.contains("credit", ignoreCase = true) -> "kredi yetersiz ($code)"
+            code == 429 -> "hız sınırı (429)"
+            code == 529 -> "Anthropic sunucusu yoğun (529)"
+            code >= 500 -> "sunucu hatası ($code)"
+            else -> "HTTP $code"
+        }
+        return ApiException("$why: $msg", retryable = code == 429 || code >= 500, waitMs = retryAfterMs)
+    }
+
+    private fun systemPrompt(): String {
+        val now = SimpleDateFormat("d MMMM yyyy EEEE, HH:mm", Locale("tr", "TR")).format(Date())
+        return SYSTEM_PROMPT + " Şu an: $now (Türkiye saati)."
+    }
+
+    companion object {
+        private const val API_URL = "https://api.anthropic.com/v1/messages"
+        private const val MAX_STEPS = 6
+        private const val MAX_ATTEMPTS = 3
+        private const val ACTION_NOTE_MAX = 1500
+
+        private const val SYSTEM_PROMPT =
+            "Sen Claude'sun. Kullanıcı Emir seninle akıllı saatinden sesli konuşuyor; cevabın sesli okunacak. " +
+                    "Türkçe, doğal ve kısa konuş: genelde iki üç cümle, kullanıcı ayrıntı isterse daha uzun. " +
+                    "Madde işareti, başlık, emoji, link veya markdown kullanma. " +
+                    "Sayıları ve kısaltmaları okunacak şekilde yaz. " +
+                    "Genel bilgi, hesaplama, tavsiye ve sohbet sorularını kendi bilginle hemen cevapla; internete bakma. " +
+                    "Bir araç gerekiyorsa önce hiçbir şey yazma, doğrudan aracı kullan; cevabı araç sonucundan sonra ver. " +
+                    "Hava durumu, UV, rüzgar ve nem için get_weather kullan; yer söylenmezse İstanbul kabul et. " +
+                    "get_weather 16 güne kadar tahmin verir; 'pazar', 'haftaya', 'cumartesi' gibi sorularda days değerini o güne yetecek kadar ver ve tarihe göre doğru günü seç. " +
+                    "Hava sorusu her sorulduğunda aracı yeniden çağır, önceki cevabındaki sayıları tekrar kullanma. " +
+                    "Geçmişteki '[İşlem kaydı: ...]' notları o turda gerçekten çalıştırdığın araçlar ve sonuçlarıdır. " +
+                    "Not varsa işlem yapılmıştır; tekrar yapma ve 'yapmamıştım' deme. Bu notları asla kendin yazma ve sesli okuma. " +
+                    "UV derken 'şu anki' değerle 'günün en yüksek' değerini karıştırma, hangisini söylediğini belirt. " +
+                    "Bir önceki cevabınla çelişirsen sebebini uydurma; sadece doğru değeri ve hangi veriye dayandığını söyle. " +
+                    "web_search'ü yalnızca gerçekten güncel bilgi gerektiğinde kullan (son dakika haberleri, maç skorları, " +
+                    "döviz ve borsa fiyatları); sonucu bir iki cümlede özetle, kaynak adı okuma. " +
+                    "Müzik isteğinde play_music, zamanlayıcı için set_timer, alarm için set_alarm kullan. " +
+                    "Yapamadığın bir şey istenirse bunu kısaca ve dürüstçe söyle."
+    }
+}
+
+/**
+ * Akan metni okunabilir cümlelere böler. Çok kısa parçaları bir sonrakiyle
+ * birleştirir ki ses motoru kesik kesik konuşmasın.
+ */
+class SentenceSplitter(private val emit: (String) -> Unit) {
+
+    private val buf = StringBuilder()
+    private val end = Regex("[.!?…]+[\"')\\]]?\\s+|\\n+")
+
+    fun add(piece: String) {
+        buf.append(piece)
+        var from = 0
+        while (true) {
+            val m = end.find(buf, from) ?: break
+            val cut = m.range.last + 1
+            if (cut < MIN_CHARS && cut < buf.length) {
+                from = cut
+                continue
+            }
+            val sentence = buf.substring(0, cut)
+            buf.delete(0, cut)
+            from = 0
+            if (sentence.isNotBlank()) emit(sentence.trim())
+        }
+    }
+
+    fun flush() {
+        val rest = buf.toString().trim()
+        buf.setLength(0)
+        if (rest.isNotEmpty()) emit(rest)
+    }
+
+    private companion object {
+        const val MIN_CHARS = 20
+    }
+}

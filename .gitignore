@@ -1,0 +1,17 @@
+# --- Gizli bilgiler (asla commit'lenmemeli) ---
+local.properties
+app/agconnect-services.json
+*.jks
+*.keystore
+
+# --- Build / IDE çıktıları ---
+.gradle/
+build/
+app/build/
+.idea/
+*.iml
+.kotlin/
+.externalNativeBuild
+.cxx
+/captures
+.DS_Store
