@@ -314,6 +314,8 @@ class ClaudeClient(
                 "rapor, araştırma, plan, karşılaştırma hazırlamak. İş bitince telefon Emir'i otomatik arar; 'geri arayamam' deme. " +
                 "Hangi projeden bahsettiğinden emin değilsen önce list_projects ile doğru repoyu bul. " +
                 "delegate_task'ın task alanına konuşmadaki bütün ayrıntıları yaz. Onayı araç soracak, sen ayrıca sorma. " +
+                "Emir bir işin durumunu sorarsa ('bitti mi', 'ne oldu') ASLA tahmin etme ('az kaldı' deme); önce get_pull_requests ile " +
+                "gerçek durumu öğren ve onu söyle. " +
                 "Biten işler için get_pull_requests, rapor içeriği için read_report, birleştirme için merge_pull_request kullan. " +
                 "Fikir konuşurken dürüst ol: zayıf yanını da söyle, fikri gereğinden büyük gösterme. " +
                 "Telefonda sade konuş: teknik terim, sürüm numarası ve kısaltmayı en aza indir, uzun açıklama yapma; " +

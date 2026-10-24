@@ -76,6 +76,33 @@ object IdeaInbox {
 
     private fun executor() = executor ?: Executors.newSingleThreadScheduledExecutor().also { executor = it }
 
+    /** Bir iş başlatıldığında 60 dakika boyunca 2 dakikada bir sonuç kutusuna bakar. */
+    fun watchJobs() {
+        if (!ready) return
+        val until = System.currentTimeMillis() + 60 * 60_000L
+        watchUntil = maxOf(watchUntil, until)
+        if (watchTask != null) return
+        watchTask = executor().scheduleWithFixedDelay({
+            if (System.currentTimeMillis() > watchUntil) {
+                watchTask?.cancel(false); watchTask = null
+            } else try {
+                checkPrs(manual = false)
+            } catch (e: Exception) {
+                AppLog.log("Çözüm kutusu okunamadı: ${e.message}")
+            }
+        }, 2, 2, TimeUnit.MINUTES)
+    }
+
+    @Volatile private var watchUntil = 0L
+    @Volatile private var watchTask: ScheduledFuture<*>? = null
+
+    /** Araçlar için: sonuç kutusunu hemen tazeler (arka plan iş parçacığında çağrılır). */
+    fun refreshJobsNow() = try {
+        checkPrs(manual = false)
+    } catch (e: Exception) {
+        AppLog.log("Çözüm kutusu okunamadı: ${e.message}")
+    }
+
     // ---------- Fikirler ----------
 
     /** Telefonda saklanan son fikirler (en yenisi sonda). */
@@ -286,7 +313,7 @@ object IdeaInbox {
         }
         AppLog.log("Çözüm kutusu: ${fresh.size} yeni sonuç.")
         // Emir'in kendi istediği işlerin sonucu için günlük arama sınırı uygulanmaz (sadece gece saatleri)
-        val ready = fresh.lastOrNull { it.optString("status") in setOf("ready", "report") }
+        val ready = fresh.lastOrNull()
         val call = ready != null && canCallForJob()
         // Rapor linki her durumda bildirim olarak gelsin; kod işinde arama yapılıyorsa bildirim gerekmez
         fresh.forEach { if (!(call && it === ready && it.optString("status") != "report")) notifyPr(it) }
@@ -315,16 +342,21 @@ object IdeaInbox {
     }
 
     private fun prPrompt(pr: JSONObject): String =
-        if (pr.optString("status") == "report") reportPrompt(pr) else codePrompt(pr)
+        if (pr.optString("status") == "ready") codePrompt(pr) else reportPrompt(pr)
 
     private fun reportPrompt(job: JSONObject): String =
         "[Asistan – bu mesajı Emir yazmadı, sistem notudur] Emir'in daha önce istediği iş bitti, bu yüzden onu aradın " +
             "ve telefonu açtı.\n" +
-            "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, istediğin ${job.optString("title")} hazır, iki dakikan var mı?' " +
+            "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, istediğin ${job.optString("title")} işi bitti, iki dakikan var mı?' " +
             "Başka bir şey söyleme, cevabını bekle.\n" +
             "2) 'Evet' derse sonucu aşağıdaki özetten en fazla üç kısa, sade cümleyle anlat. Ayrıntı sorarsa read_report " +
             "aracıyla raporu oku ve sorusunu cevapla. Raporun linkinin telefonuna bildirim olarak geldiğini söyle.\n" +
             "3) 'Sonra' derse 'Tamam, rapor GitHub'da duruyor' de ve end_call ile kapat.\n" +
+            "İşin sonucu: ${when (job.optString("status")) {
+                "report" -> "rapor hazırlandı"
+                "nochange" -> "iş yapıldı ama kodda değişiklik gerekmedi ya da yapılamadı; nedenini özetten anlat"
+                else -> "iş tamamlanamadı; nedenini özetten anlat ve ne yapılabileceğini söyle"
+            }}.\n" +
             "Bilgiler (okuma): job_id=${job.optString("id")}, istek=${job.optString("task").take(400)}\n" +
             "Özet: ${job.optString("summary")}"
 

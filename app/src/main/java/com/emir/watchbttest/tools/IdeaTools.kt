@@ -129,6 +129,7 @@ internal fun startJob(task: String, repo: String = "", issue: Int? = null, title
         if (res.ok) "İş başlatıldı: ${title.ifBlank { task.take(50) }}"
         else "İş başlatılamadı: HTTP ${res.code} ${res.body.take(150)}"
     )
+    if (res.ok) IdeaInbox.watchJobs()
     res.ok
 } catch (e: Exception) {
     AppLog.log("İş başlatılamadı: ${e.message}")
@@ -209,13 +210,28 @@ class ReadReportTool : AssistantTool {
 /** Hazır çözümleri (PR'ları) listeler. */
 class GetPullRequestsTool : AssistantTool {
     override val name = "get_pull_requests"
-    override val description = "Arka planda yapılan son işleri listeler (kod işleri/PR'lar ve raporlar): durum, özet, kimlik."
+    override val description =
+        "Arka plandaki işlerin GERÇEK durumunu verir: şu an çalışan işler ve biten işler (PR'lar, raporlar, sonuç özeti). " +
+            "Emir 'bitti mi', 'ne durumda' diye sorduğunda tahmin etmeden önce mutlaka bunu kullan."
     override val inputSchema = objectSchema()
 
     override fun run(input: JSONObject): String {
+        IdeaInbox.refreshJobsNow()
+        val running = try {
+            val r = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/actions/workflows/agent.yml/runs?per_page=5")
+            if (r.ok) {
+                val runs = JSONObject(r.body).optJSONArray("workflow_runs")
+                List(runs?.length() ?: 0) { runs!!.getJSONObject(it) }
+                    .filter { it.optString("status") in setOf("queued", "in_progress", "waiting", "pending") }
+                    .map { "- ÇALIŞIYOR: başladı ${it.optString("run_started_at").take(16).replace('T', ' ')} UTC" }
+            } else emptyList()
+        } catch (e: Exception) {
+            emptyList()
+        }
         val list = IdeaInbox.prs().takeLast(8).reversed()
-        if (list.isEmpty()) return "Henüz arka planda yapılmış bir iş yok."
-        return list.joinToString("\n") {
+        if (list.isEmpty() && running.isEmpty()) return "Çalışan ya da bitmiş bir iş yok."
+        val head = if (running.isEmpty()) "Şu an çalışan iş yok.\n" else "Şu an çalışan işler:\n${running.joinToString("\n")}\n"
+        return head + "Biten işler (en yeni önce):\n" + list.joinToString("\n") {
             "- job_id=${it.optString("id")} ${it.optString("created_at").take(16)} '${it.optString("title")}' " +
                 "repo=${it.optString("repo").ifBlank { "-" }} pr_number=${it.optInt("pr_number")} " +
                 "durum=${it.optString("status")}${if (it.optBoolean("merged")) " (birleştirildi)" else ""}: " +
