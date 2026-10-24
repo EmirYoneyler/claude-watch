@@ -20,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.emir.watchbttest.ideas.IdeaInbox
+import com.emir.watchbttest.tools.MemoryTool
 
 /**
  * Ana ekran: kurulum adımları, ses ayarları ve günlük.
@@ -105,6 +106,9 @@ class MainActivity : AppCompatActivity() {
             else IdeaInbox.callAbout(last, test = true)
         }
 
+        section(root, "Asistanın hafızası")
+        button(root, "🧠 Hafıza dosyalarını göster / sil") { showMemoryFiles() }
+
         section(root, "Ses")
         button(root, "🔊 Sesi değiştir") { VoiceSession.nextVoice() }
         button(root, "⏩ Konuşma hızını değiştir") { VoiceSession.nextRate() }
@@ -148,6 +152,33 @@ class MainActivity : AppCompatActivity() {
         logBox.addView(logScroll)
 
         return ScrollView(this).apply { addView(root) }
+    }
+
+    /** Asistanın telefondaki not dosyalarını listeler; dokununca içeriği gösterir, silmeyi sorar. */
+    private fun showMemoryFiles() {
+        val files = MemoryTool.dir(this).walkTopDown().filter { it.isFile }.sortedBy { it.path }.toList()
+        if (files.isEmpty()) {
+            androidx.appcompat.app.AlertDialog.Builder(this).setMessage("Henüz hafıza dosyası yok.")
+                .setPositiveButton("Tamam", null).show()
+            return
+        }
+        val names = files.map { "${it.name} (${it.length()} bayt)" }.toTypedArray()
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Hafıza dosyaları")
+            .setItems(names) { _, i ->
+                val f = files[i]
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(f.name)
+                    .setMessage(f.readText().ifBlank { "(boş)" })
+                    .setPositiveButton("Kapat", null)
+                    .setNegativeButton("Sil") { _, _ ->
+                        f.delete()
+                        AppLog.log("Hafıza dosyası silindi: ${f.name}")
+                    }
+                    .show()
+            }
+            .setNegativeButton("Kapat", null)
+            .show()
     }
 
     private fun section(parent: LinearLayout, title: String) {

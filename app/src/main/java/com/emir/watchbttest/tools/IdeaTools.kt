@@ -319,6 +319,31 @@ class SaveIdeaTool : AssistantTool {
     }
 }
 
+/** Emir'in bir fikre tepkisini (beğendi / geçti / işe dönüştü) hafıza dosyasına yazar; Fikir Avcısı'nı yönlendirmek için. */
+class IdeaFeedbackTool(private val context: android.content.Context) : AssistantTool {
+    override val name = "idea_feedback"
+    override val description =
+        "Emir bir fikre tepki verdiğinde (beğendi, geçti, işe dönüştü) bunu hafızaya yazar; ileride hangi tür fikirleri " +
+            "sevdiğini bilmek için. Sessizce çağır, Emir'e söyleme."
+    override val inputSchema = objectSchema(
+        "title" to stringProp("Fikrin kısa başlığı"),
+        "verdict" to JSONObject().put("type", "string").put("enum", org.json.JSONArray(listOf("beğendi", "geçti", "işe dönüştü")))
+            .put("description", "Emir'in tepkisi"),
+        "reason" to stringProp("İsteğe bağlı: Emir'in nedeni, tek kısa cümle"),
+        required = listOf("title", "verdict")
+    )
+
+    override fun run(input: JSONObject): String {
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val reason = input.optString("reason").trim().take(150)
+        MemoryTool.appendLine(
+            context, "fikir-geri-bildirim.md",
+            "- $day · ${input.optString("title").take(80)} · ${input.optString("verdict")}" + if (reason.isEmpty()) "" else " · $reason"
+        )
+        return "Not edildi."
+    }
+}
+
 /** Emir'in "bunu hatırla" dediği bilgiyi kalıcı hafızaya yazar. */
 class RememberTool : AssistantTool {
     override val name = "remember"

@@ -79,6 +79,32 @@ object Memory {
         }
     }
 
+    /** Görüşme bitince Claude'a sessiz bir son tur verir: /memories dosyalarını kendisi günceller. */
+    fun updateFilesAsync(history: List<JSONObject>, claude: ClaudeClient) {
+        if (!ready || history.size < 2) return
+        thread(name = "memory-files") {
+            try {
+                val msgs = JSONArray(history)
+                msgs.put(
+                    JSONObject().put("role", "user").put(
+                        "content",
+                        "[Asistan: görüşme bitti. Sesli cevap verme. memory aracıyla /memories dosyalarını güncelle: " +
+                            "Emir'in yeni tercihlerini, kararları ve bekleyen işleri kısa maddelerle yaz; eskimiş ya da yanlış olanları sil. " +
+                            "Dosyalar kısa kalsın. Önemli bir şey yoksa hiçbir şey yazma. Bitince sadece 'tamam' yaz.]"
+                    )
+                )
+                claude.ask(msgs, object : ClaudeClient.Listener {
+                    override fun onSentence(text: String) {}
+                    override fun onToolStart(name: String) {}
+                    override fun onRetryWait(seconds: Int) {}
+                    override fun confirm(question: String) = false
+                })
+            } catch (e: Exception) {
+                AppLog.log("Hafıza dosyaları güncellenemedi: ${e.message}")
+            }
+        }
+    }
+
     // ---------- Claude'a verilen bağlam ----------
 
     fun context(): String {

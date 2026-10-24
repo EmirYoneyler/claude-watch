@@ -34,6 +34,8 @@
 
     <application
         android:label="Claude Watch"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:theme="@style/Theme.AppCompat.DayNight">
 
         <activity
