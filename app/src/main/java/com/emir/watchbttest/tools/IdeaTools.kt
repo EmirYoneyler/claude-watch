@@ -146,7 +146,9 @@ class DelegateTaskTool : AssistantTool {
         "Telefonda hemen yapılamayan büyük işleri bulutta Claude Code'a devreder: bir repoda kod yazmak/düzeltmek " +
             "(PR açar, birleştirme Emir'in onayıyla), mevcut bir issue'yu çözmek, ya da repo gerektirmeyen araştırma, " +
             "rapor, plan, karşılaştırma, metin hazırlamak. İş 5-30 dakika sürer; bitince telefon Emir'i otomatik arar. " +
-            "task alanına Emir'in istediğini ayrıntılı ve net yaz (konuşmadaki tüm bilgilerle)."
+            "task alanının İLK cümlesi Emir'in asıl istediği olsun (ör. 'Cloudflare security-audit-skill aracının alagems'e " +
+            "nasıl uygulanacağını ve sonucunu anlatan bir rapor hazırla'); sonra konuşmadaki ayrıntıları ekle. Konuyu " +
+            "genişletip başka bir işe dönüştürme. Bilmediğin şeyleri kesin bilgi gibi yazma, 'kontrol et' diye belirt."
     override val inputSchema = objectSchema(
         "task" to stringProp("Yapılacak işin ayrıntılı Türkçe tarifi"),
         "title" to stringProp("Kısa başlık (en fazla 60 karakter), ör. 'MyMood için rakip analizi raporu'"),
