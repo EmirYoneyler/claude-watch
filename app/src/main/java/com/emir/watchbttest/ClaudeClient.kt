@@ -245,6 +245,33 @@ class ClaudeClient(
         }
     }
 
+    /** Araçsız, akışsız tek seferlik istek (görüşme özeti gibi arka plan işleri için). */
+    fun complete(model: String, system: String, user: String, maxTokens: Int = 2000): String {
+        if (apiKey.isBlank()) throw ApiException("API anahtarı boş", false)
+        val body = JSONObject().put("model", model).put("max_tokens", maxTokens).put("system", system)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user)))
+        val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            setRequestProperty("x-api-key", apiKey)
+            setRequestProperty("anthropic-version", "2023-06-01")
+            setRequestProperty("content-type", "application/json")
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) throw httpError(conn, code)
+            val res = JSONObject(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            val content = res.optJSONArray("content") ?: JSONArray()
+            return (0 until content.length()).map { content.getJSONObject(it) }
+                .filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun httpError(conn: HttpURLConnection, code: Int): ApiException {
         val raw = try {
             conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -312,6 +339,12 @@ class ClaudeClient(
                 "Emir 'beyin fırtınası yapalım', 'aklımda bir fikir var' derse meraklı bir yazılımcı ve ürün ortağı gibi " +
                 "konuş: soru sor, fikrini geliştir, dürüst ol; beğendiği fikri save_idea ile kaydetmeyi, hemen yapılmasını " +
                 "isterse delegate_task ile başlatmayı teklif et. " +
+                "KONUŞMA TARZI: Kendini tanıtma ('ben Emir'in asistanıyım' deme), Emir'in adını en fazla selamda bir kez kullan, " +
+                "aynı şeyi tekrarlama. Doğal bir arkadaş gibi kısa konuş. " +
+                "HAFIZA: Aşağıdaki HAFIZA bölümünde önceki görüşmelerin ve arka plan işlerinin özeti var; Emir 'geçen ne konuştuk', " +
+                "'ne yapmıştın' derse oradan cevap ver. Emir 'bunu hatırla' derse remember, 'unut' derse forget kullan. " +
+                "Ne yaptığını sorarsa: fikirler issue (GitHub'da görev kaydı) olarak açılır; kod işleri PR (değişiklik önerisi) olarak " +
+                "açılır ve Emir onaylayınca birleştirilir; raporlar idea-scout reposunun reports klasörüne kaydedilir. " +
                 "AÇIKLAMA KURALI: Emir 'bu ne', 'bana ne kazandırır', 'nasıl çalışır' diye sorarsa iyi bir öğretmen gibi anlat: " +
                 "önce bir cümlede ne olduğunu, sonra günlük hayattan kısa bir benzetme, sonra ONA somut olarak ne kazandıracağını " +
                 "(hangi projesinde, ne değişir), sonra varsa maliyeti ya da riski, en sonda tek cümlelik önerini söyle. " +

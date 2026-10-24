@@ -20,6 +20,8 @@ import com.emir.watchbttest.tools.EndCallTool
 import com.emir.watchbttest.tools.ListProjectsTool
 import com.emir.watchbttest.tools.ReadReportTool
 import com.emir.watchbttest.tools.SaveIdeaTool
+import com.emir.watchbttest.tools.RememberTool
+import com.emir.watchbttest.tools.ForgetTool
 import com.emir.watchbttest.tools.GetPullRequestsTool
 import com.emir.watchbttest.tools.MergePullRequestTool
 import com.emir.watchbttest.tools.GetIdeasTool
@@ -85,6 +87,7 @@ object VoiceSession {
         speaker = Speaker(app) { id -> main.post { onUtteranceDone(id) } }
         music = MusicTool(app)
         IdeaInbox.init(app)
+        Memory.init(app)
         claude = ClaudeClient(
             BuildConfig.ANTHROPIC_API_KEY,
             ToolRegistry(
@@ -92,11 +95,13 @@ object VoiceSession {
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),
                     GetIdeasTool(), CreateIssueTool(), GetPullRequestsTool(), MergePullRequestTool(),
                     DelegateTaskTool(), ListProjectsTool(), ReadReportTool(), SaveIdeaTool(),
+                    RememberTool(), ForgetTool(),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES
             )
         )
+        claude.contextNote = { Memory.context() }
     }
 
     private val ready get() = ::app.isInitialized
@@ -145,6 +150,7 @@ object VoiceSession {
         pendingConfirm?.complete(false)
         pendingConfirm = null
         AppLog.log("=== Sohbet bitti ===")
+        Memory.summarizeAsync(ArrayList(history), claude)
         WatchLink.status("Hazır")
         // İstenen şarkı varsa görüşme kapandıktan sonra çal
         main.postDelayed({ music.playPending() }, 900)

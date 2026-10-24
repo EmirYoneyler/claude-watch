@@ -11,6 +11,8 @@ object Config {
      * Cevabın uzunluğunu sistem mesajı belirler. Kullanılmayan kısım ücretlendirilmez.
      */
     const val MAX_TOKENS = 16000
+    /** Görüşme özetlerini çıkaran ucuz model. */
+    const val MEMORY_MODEL = "claude-haiku-5-5"
     /** Hafızada tutulacak son soru-cevap sayısı (maliyeti düşük tutar). */
     const val HISTORY_TURNS = 10
     /** Bir soruda en fazla kaç internet araması yapılsın. */

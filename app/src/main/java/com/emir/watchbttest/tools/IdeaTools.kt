@@ -319,6 +319,28 @@ class SaveIdeaTool : AssistantTool {
     }
 }
 
+/** Emir'in "bunu hatırla" dediği bilgiyi kalıcı hafızaya yazar. */
+class RememberTool : AssistantTool {
+    override val name = "remember"
+    override val description = "Emir'in hatırlamanı istediği bir bilgiyi (tercih, karar, kişisel bilgi) kalıcı hafızaya yazar."
+    override val inputSchema = objectSchema("fact" to stringProp("Kısa, tek cümlelik bilgi"), required = listOf("fact"))
+    override fun run(input: JSONObject): String {
+        com.emir.watchbttest.Memory.remember(input.optString("fact"))
+        return "Hafızaya yazıldı."
+    }
+}
+
+/** Kalıcı hafızadan bilgi siler. */
+class ForgetTool : AssistantTool {
+    override val name = "forget"
+    override val description = "Kalıcı hafızadan, içinde verilen kelime geçen bilgileri siler."
+    override val inputSchema = objectSchema("text" to stringProp("Silinecek bilgide geçen kelime"), required = listOf("text"))
+    override fun run(input: JSONObject): String {
+        val n = com.emir.watchbttest.Memory.forget(input.optString("text"))
+        return if (n > 0) "$n bilgi silindi." else "Eşleşen bilgi yok."
+    }
+}
+
 /** Görüşmeyi, Claude o anki cevabını bitirdikten sonra kapatır. */
 class EndCallTool(private val onEnd: () -> Unit) : AssistantTool {
     override val name = "end_call"
