@@ -62,6 +62,8 @@ class ToolRegistry(private val tools: List<AssistantTool>, private val webSearch
             )
         }
         tools.forEach { arr.put(it.definition()) }
+        // Araç tanımları her istekte aynı: önbelleğe al (sistem talimatıyla birlikte ucuza okunur)
+        if (arr.length() > 0) arr.getJSONObject(arr.length() - 1).put("cache_control", JSONObject().put("type", "ephemeral"))
         return arr
     }
 }

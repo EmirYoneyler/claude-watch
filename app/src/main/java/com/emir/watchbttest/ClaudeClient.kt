@@ -140,7 +140,7 @@ class ClaudeClient(
             .put("model", Config.MODEL)
             .put("max_tokens", Config.MAX_TOKENS)
             .put("stream", true)
-            .put("system", systemPrompt())
+            .put("system", systemBlocks())
             .put("tools", tools.definitions())
             .put("messages", msgs)
 
@@ -296,10 +296,17 @@ class ClaudeClient(
         return ApiException("$why: $msg", retryable = code == 429 || code >= 500, waitMs = retryAfterMs)
     }
 
-    private fun systemPrompt(): String {
+    /**
+     * Sabit talimatlar önbelleğe alınır (prompt caching): her mesajda yeniden gönderilen uzun kısım
+     * tam fiyatın yaklaşık onda birine okunur. Saat ve hafıza gibi değişen kısım ayrı, önbelleksiz blokta.
+     */
+    private fun systemBlocks(): JSONArray {
         val now = SimpleDateFormat("d MMMM yyyy EEEE, HH:mm", Locale("tr", "TR")).format(Date())
         val extra = try { contextNote() } catch (e: Exception) { "" }
-        return SYSTEM_PROMPT + " Şu an: $now (Türkiye saati)." + (if (extra.isBlank()) "" else " $extra")
+        return JSONArray()
+            .put(JSONObject().put("type", "text").put("text", SYSTEM_PROMPT)
+                .put("cache_control", JSONObject().put("type", "ephemeral")))
+            .put(JSONObject().put("type", "text").put("text", "Şu an: $now (Türkiye saati)." + (if (extra.isBlank()) "" else " $extra")))
     }
 
     /** Sistem mesajına her istekte eklenen güncel bilgi (ör. okunmamış haber sayısı). */

@@ -5,7 +5,7 @@ object Config {
 
     // ---- Claude ----
     /** Hızlı ve ucuz model. Daha zeki cevap için "claude-sonnet-5-5" yapılabilir. */
-    const val MODEL = "claude-sonnet-5-5" // daha ucuz ama daha yüzeysel: "claude-haiku-5-5"
+    const val MODEL = "claude-haiku-5-5" // daha akıllı ama birkaç kat pahalı: "claude-sonnet-5-5"
     /**
      * API bir üst sınır istiyor; pratikte sınırsız olacak kadar yüksek tutuldu.
      * Cevabın uzunluğunu sistem mesajı belirler. Kullanılmayan kısım ücretlendirilmez.
