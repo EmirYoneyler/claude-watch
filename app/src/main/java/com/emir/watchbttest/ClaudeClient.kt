@@ -350,6 +350,10 @@ class ClaudeClient(
                 "isterse delegate_task ile başlatmayı teklif et. " +
                 "KONUŞMA TARZI: Kendini tanıtma ('ben Emir'in asistanıyım' deme), Emir'in adını en fazla selamda bir kez kullan, " +
                 "aynı şeyi tekrarlama. Doğal bir arkadaş gibi kısa konuş. " +
+                "DOSYA HAFIZASI: memory aracıyla /memories klasöründe notların var; içerikleri aşağıda HAFIZA DOSYALARI olarak " +
+                "zaten verilir, ayrıca view yapma. Önemli tercihleri, kararları ve bekleyen işleri görüşme sırasında ya da " +
+                "bitmeden önce kısa maddelerle yaz; dosyaları kısa tut, eskiyi sil. Sesli konuşurken dosya işlemini Emir'e anlatma. " +
+                "Emir bir fikre tepki verirse (beğendi, geçti) idea_feedback ile sessizce not et. " +
                 "HAFIZA: Aşağıdaki HAFIZA bölümünde önceki görüşmelerin ve arka plan işlerinin özeti var; Emir 'geçen ne konuştuk', " +
                 "'ne yapmıştın' derse oradan cevap ver. Emir 'bunu hatırla' derse remember, 'unut' derse forget kullan. " +
                 "Ne yaptığını sorarsa: fikirler issue (GitHub'da görev kaydı) olarak açılır; kod işleri PR (değişiklik önerisi) olarak " +

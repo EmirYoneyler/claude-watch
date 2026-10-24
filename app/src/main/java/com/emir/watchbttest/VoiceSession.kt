@@ -26,6 +26,8 @@ import com.emir.watchbttest.tools.CancelTaskTool
 import com.emir.watchbttest.tools.GetPullRequestsTool
 import com.emir.watchbttest.tools.MergePullRequestTool
 import com.emir.watchbttest.tools.GetIdeasTool
+import com.emir.watchbttest.tools.IdeaFeedbackTool
+import com.emir.watchbttest.tools.MemoryTool
 import com.emir.watchbttest.tools.MusicTool
 import com.emir.watchbttest.tools.TimerTool
 import com.emir.watchbttest.tools.ToolRegistry
@@ -89,10 +91,12 @@ object VoiceSession {
         music = MusicTool(app)
         IdeaInbox.init(app)
         Memory.init(app)
+        memoryTool = MemoryTool(app)
         claude = ClaudeClient(
             BuildConfig.ANTHROPIC_API_KEY,
             ToolRegistry(
                 listOf(
+                    memoryTool, IdeaFeedbackTool(app),
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),
                     GetIdeasTool(), CreateIssueTool(), GetPullRequestsTool(), MergePullRequestTool(),
                     DelegateTaskTool(), ListProjectsTool(), ReadReportTool(), SaveIdeaTool(),
@@ -102,10 +106,19 @@ object VoiceSession {
                 Config.WEB_SEARCH_MAX_USES
             )
         )
-        claude.contextNote = { Memory.context() }
+        claude.contextNote = { Memory.context() + memoryDigest() }
+        // Görüşme sonunda sessizce not tutan istemci: yalnızca hafıza aracı var, konuşmaz
+        noteClaude = ClaudeClient(BuildConfig.ANTHROPIC_API_KEY, ToolRegistry(listOf(memoryTool), 0))
+        noteClaude.contextNote = { memoryDigest() }
     }
 
     private val ready get() = ::app.isInitialized
+
+    private lateinit var memoryTool: MemoryTool
+    private lateinit var noteClaude: ClaudeClient
+
+    private fun memoryDigest(): String =
+        try { memoryTool.digest().let { if (it.isEmpty()) "" else " HAFIZA DOSYALARI (/memories): $it" } } catch (e: Exception) { "" }
 
     fun nextVoice() = main.post { if (ready) speaker.nextVoice() }
 
@@ -152,6 +165,7 @@ object VoiceSession {
         pendingConfirm = null
         AppLog.log("=== Sohbet bitti ===")
         Memory.summarizeAsync(ArrayList(history), claude)
+        Memory.updateFilesAsync(ArrayList(history), noteClaude)
         WatchLink.status("Hazır")
         // İstenen şarkı varsa görüşme kapandıktan sonra çal
         main.postDelayed({ music.playPending() }, 900)
