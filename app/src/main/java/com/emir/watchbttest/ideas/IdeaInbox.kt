@@ -258,6 +258,23 @@ object IdeaInbox {
         if (idea.optString("_kind") == "pr") prPrompt(idea) else ideaPrompt(idea)
 
     private fun ideaPrompt(idea: JSONObject): String =
+        if (idea.optString("kind") == "brainstorm") brainstormPrompt(idea) else pitchIdeaPrompt(idea)
+
+    private fun brainstormPrompt(idea: JSONObject): String =
+        "[Fikir Avcısı – bu mesajı Emir yazmadı, sistem notudur] Emir'i birlikte beyin fırtınası yapmak için aradın ve " +
+            "telefonu açtı.\n" +
+            "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, ${idea.optString("repo").substringAfter('/')} için aklıma " +
+            "birkaç yön geldi, beş dakika beyin fırtınası yapalım mı?' Cevabını bekle.\n" +
+            "2) 'Evet' derse yönleri TEK TEK, her birini bir iki sade cümleyle anlat ve her birinden sonra ne düşündüğünü sor. " +
+            "Asıl amaç Emir'in kendi fikirlerini dinlemek: soru sor, fikrini geliştir, dürüstçe artısını eksisini söyle.\n" +
+            "3) Emir bir fikri beğenirse ya da kendi fikrini söylerse save_idea ile ilgili repoya görev olarak kaydetmeyi, " +
+            "hemen yapılmasını isterse delegate_task ile işi başlatmayı teklif et (araçlar onay soracak).\n" +
+            "4) Konuşma bitince konuşulanları iki cümleyle özetle, vedalaş ve end_call ile kapat. 'Sonra' derse kibarca kapat.\n" +
+            "Bilgiler (okuma): repo=${idea.optString("repo")}, başlık=${idea.optString("title")}\n" +
+            "Neden: ${idea.optString("news_summary")} ${idea.optString("why_now")}\n" +
+            "Konuşulacak yönler: ${idea.optJSONArray("steps")?.let { a -> List(a.length()) { a.getString(it) }.joinToString(" | ") } ?: idea.optString("idea")}"
+
+    private fun pitchIdeaPrompt(idea: JSONObject): String =
         "[Fikir Avcısı – bu mesajı Emir yazmadı, sistem notudur] Emir'i bir fikir için sen aradın ve telefonu açtı.\n" +
             "Konuşma kuralları (çok önemli):\n" +
             "1) ŞİMDİ sadece kısa bir selam ver ve müsait olup olmadığını sor, örneğin: 'Selam Emir, " +

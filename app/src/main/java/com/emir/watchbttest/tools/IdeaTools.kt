@@ -280,6 +280,43 @@ class MergePullRequestTool : AssistantTool {
     }
 }
 
+/** Emir'in konuşmada söylediği bir fikri ilgili repoya görev (issue) olarak kaydeder. */
+class SaveIdeaTool : AssistantTool {
+    override val name = "save_idea"
+    override val description =
+        "Emir'in konuşmada söylediği ya da birlikte geliştirdiğiniz bir fikri, ilgili GitHub reposuna görev (issue) " +
+            "olarak kaydeder. Yeni proje fikirleri için repo olarak EmirYoneyler/idea-scout kullan. Onay istenir."
+    override val inputSchema = objectSchema(
+        "repo" to stringProp("owner/name (bilmiyorsan önce list_projects)"),
+        "title" to stringProp("Kısa başlık"),
+        "body" to stringProp("Fikrin ayrıntısı: ne, neden, olası adımlar, konuşmada Emir'in söyledikleri (Markdown)"),
+        required = listOf("repo", "title", "body")
+    )
+    override val needsConfirmation = true
+
+    override fun confirmationQuestion(input: JSONObject): String =
+        "${input.optString("title")} fikrini ${input.optString("repo").substringAfter('/')} projesine görev olarak " +
+            "kaydediyorum. Onaylıyor musun?"
+
+    override fun run(input: JSONObject): String {
+        val repo = input.optString("repo").trim()
+        val body = input.optString("body") + "\n\n> 🎙️ Emir'le saatten yapılan konuşmada kaydedildi."
+        val res = GitHub.request(
+            "POST", "/repos/$repo/issues",
+            JSONObject().put("title", "💡 " + input.optString("title")).put("body", body).toString()
+        )
+        return when {
+            res.code == 201 -> {
+                val n = JSONObject(res.body).optInt("number")
+                "Kaydedildi: $repo #$n. Hemen yapılmasını isterse delegate_task ile issue=$n vererek başlatabilirsin."
+            }
+            res.code == 404 || res.code == 403 -> "Bu repoya yazma yetkim yok ya da repo yok (HTTP ${res.code})."
+            res.code == 410 -> "Bu repoda issue'lar kapalı."
+            else -> "Kaydedilemedi (HTTP ${res.code})."
+        }
+    }
+}
+
 /** Görüşmeyi, Claude o anki cevabını bitirdikten sonra kapatır. */
 class EndCallTool(private val onEnd: () -> Unit) : AssistantTool {
     override val name = "end_call"
