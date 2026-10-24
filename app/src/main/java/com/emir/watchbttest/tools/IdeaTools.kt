@@ -100,11 +100,9 @@ class CreateIssueTool : AssistantTool {
                     val res = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                     val url = res.optString("html_url")
                     IdeaInbox.update(id) { it.put("issue_url", url).put("status", "issue") }
-                    val started = startSolver(idea.optString("repo"), res.optInt("number"))
-                    "Issue açıldı: #${res.optInt("number")} (${idea.optString("repo")}). " +
-                        if (started) "Görev çözücü kodu yazmaya başladı; bitince (genelde 10-30 dakika) Emir'e haber verilecek. " +
-                            "Emir'e bunu söyle ve onayı olmadan hiçbir şeyin birleştirilmeyeceğini belirt."
-                        else "Görev çözücü başlatılamadı (token'da idea-scout için Actions yazma izni olmayabilir); görev GitHub'da duruyor."
+                    "Issue açıldı: #${res.optInt("number")} (${idea.optString("repo")}). Sadece kayıt açıldı, kod yazılmadı. " +
+                        "Emir'e 'Kodu da yazmamı ister misin?' diye sor; evet derse delegate_task ile repo=${idea.optString("repo")} " +
+                        "ve issue=${res.optInt("number")} vererek başlat."
                 }
                 403, 404 -> "Bu repoya issue açma yetkim yok (HTTP $code). Token'a bu repo için Issues yazma izni eklenmeli."
                 410 -> "Bu repoda issue'lar kapalı (HTTP 410)."
@@ -338,6 +336,26 @@ class ForgetTool : AssistantTool {
     override fun run(input: JSONObject): String {
         val n = com.emir.watchbttest.Memory.forget(input.optString("text"))
         return if (n > 0) "$n bilgi silindi." else "Eşleşen bilgi yok."
+    }
+}
+
+/** Arka planda çalışan işi (Claude gorevi) durdurur. */
+class CancelTaskTool : AssistantTool {
+    override val name = "cancel_task"
+    override val description = "Şu an arka planda çalışan Claude Code işini durdurur (Emir 'durdur', 'iptal et' derse)."
+    override val inputSchema = objectSchema()
+    override val needsConfirmation = true
+    override fun confirmationQuestion(input: JSONObject) = "Arka planda çalışan işi durduruyorum. Onaylıyor musun?"
+
+    override fun run(input: JSONObject): String {
+        val r = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/actions/workflows/agent.yml/runs?per_page=5")
+        if (!r.ok) return "İşler okunamadı (HTTP ${r.code})."
+        val runs = JSONObject(r.body).optJSONArray("workflow_runs") ?: return "Çalışan iş yok."
+        val active = (0 until runs.length()).map { runs.getJSONObject(it) }
+            .filter { it.optString("status") in setOf("queued", "in_progress", "waiting", "pending") }
+        if (active.isEmpty()) return "Şu an çalışan bir iş yok."
+        val ok = active.count { GitHub.request("POST", "/repos/${Config.SCOUT_REPO}/actions/runs/${it.optLong("id")}/cancel").ok }
+        return if (ok > 0) "$ok iş durduruldu." else "Durdurulamadı; token'da Actions yazma izni olmayabilir."
     }
 }
 

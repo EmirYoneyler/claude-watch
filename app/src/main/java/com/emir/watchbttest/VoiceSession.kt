@@ -22,6 +22,7 @@ import com.emir.watchbttest.tools.ReadReportTool
 import com.emir.watchbttest.tools.SaveIdeaTool
 import com.emir.watchbttest.tools.RememberTool
 import com.emir.watchbttest.tools.ForgetTool
+import com.emir.watchbttest.tools.CancelTaskTool
 import com.emir.watchbttest.tools.GetPullRequestsTool
 import com.emir.watchbttest.tools.MergePullRequestTool
 import com.emir.watchbttest.tools.GetIdeasTool
@@ -95,7 +96,7 @@ object VoiceSession {
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),
                     GetIdeasTool(), CreateIssueTool(), GetPullRequestsTool(), MergePullRequestTool(),
                     DelegateTaskTool(), ListProjectsTool(), ReadReportTool(), SaveIdeaTool(),
-                    RememberTool(), ForgetTool(),
+                    RememberTool(), ForgetTool(), CancelTaskTool(),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES
