@@ -89,6 +89,7 @@ object VoiceSession {
         music = MusicTool(app)
         IdeaInbox.init(app)
         Memory.init(app)
+        Usage.init(app)
         claude = ClaudeClient(
             BuildConfig.ANTHROPIC_API_KEY,
             ToolRegistry(
@@ -123,6 +124,7 @@ object VoiceSession {
         hangUpAfterTurn = false
         music.clearPending()
         AppLog.log("=== Sohbet başladı ===")
+        Usage.beginSession()
         WatchLink.status("Görüşme sürüyor")
         // Saatin ses kanalının oturması için kısa bir bekleme
         main.postDelayed({
@@ -151,6 +153,10 @@ object VoiceSession {
         pendingConfirm?.complete(false)
         pendingConfirm = null
         AppLog.log("=== Sohbet bitti ===")
+        Usage.endSession(
+            history.firstOrNull { it.optString("role") == "user" && !it.optString("content").startsWith("[") }
+                ?.optString("content") ?: if (history.isNotEmpty()) "Claude'un araması" else ""
+        )
         Memory.summarizeAsync(ArrayList(history), claude)
         WatchLink.status("Hazır")
         // İstenen şarkı varsa görüşme kapandıktan sonra çal

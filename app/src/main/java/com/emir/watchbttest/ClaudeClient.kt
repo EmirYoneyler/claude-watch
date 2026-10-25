@@ -164,6 +164,8 @@ class ClaudeClient(
             val jsonParts = mutableMapOf<Int, StringBuilder>()
             val splitter = SentenceSplitter { listener.onSentence(it) }
             var stopReason = "end_turn"
+            var usageIn: JSONObject? = null
+            var usageOut: JSONObject? = null
 
             val reader = conn.inputStream.bufferedReader(Charsets.UTF_8)
             try {
@@ -218,7 +220,11 @@ class ClaudeClient(
                             }
                             if (block?.optString("type") == "text") splitter.flush()
                         }
+                        "message_start" -> {
+                            usageIn = ev.optJSONObject("message")?.optJSONObject("usage")
+                        }
                         "message_delta" -> {
+                            ev.optJSONObject("usage")?.let { usageOut = it }
                             val sr = ev.optJSONObject("delta")?.optString("stop_reason").orEmpty()
                             if (sr.isNotEmpty() && sr != "null") stopReason = sr
                         }
@@ -234,6 +240,7 @@ class ClaudeClient(
                 reader.close()
             }
             splitter.flush()
+            recordUsage(usageIn, usageOut)
 
             // Boş metin blokları geri gönderilince API hata verir; ayıkla
             val content = blocks.values.filter {
@@ -264,12 +271,27 @@ class ClaudeClient(
             val code = conn.responseCode
             if (code !in 200..299) throw httpError(conn, code)
             val res = JSONObject(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            Usage.record(Usage.Delta.fromApi(res.optJSONObject("usage")))
             val content = res.optJSONArray("content") ?: JSONArray()
             return (0 until content.length()).map { content.getJSONObject(it) }
                 .filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** Akışta usage iki parça gelir: başta giriş/önbellek, sonda çıkış ve araç kullanımı (birikimli). */
+    private fun recordUsage(start: JSONObject?, end: JSONObject?) {
+        val d = Usage.Delta.fromApi(start)
+        end?.let { e ->
+            if (e.has("output_tokens")) d.output = e.optLong("output_tokens")
+            if (e.has("input_tokens")) d.input = e.optLong("input_tokens")
+            if (e.has("cache_read_input_tokens")) d.cacheRead = e.optLong("cache_read_input_tokens")
+            if (e.has("cache_creation_input_tokens")) d.cacheWrite = e.optLong("cache_creation_input_tokens")
+            e.optJSONObject("server_tool_use")?.let { d.webSearches = it.optLong("web_search_requests") }
+        }
+        d.requests = 1
+        Usage.record(d)
     }
 
     private fun httpError(conn: HttpURLConnection, code: Int): ApiException {

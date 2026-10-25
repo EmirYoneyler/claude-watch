@@ -1,0 +1,122 @@
+package com.emir.watchbttest
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Token kullanımı: her görüşmede API'ye giden ve gelen token'lar toplanır ve yaklaşık maliyet hesaplanır.
+ * Sadece telefondaki saat sohbetini sayar; Fikir Avcısı ve görev çözücü aboneliğinden gider, buraya girmez.
+ * Fiyatlar Config'te (Haiku 5.5, 100 bin token altı istemler).
+ */
+object Usage {
+
+    class Delta(
+        var input: Long = 0, var cacheWrite: Long = 0, var cacheRead: Long = 0,
+        var output: Long = 0, var webSearches: Long = 0, var requests: Long = 0
+    ) {
+        fun add(o: Delta) {
+            input += o.input; cacheWrite += o.cacheWrite; cacheRead += o.cacheRead
+            output += o.output; webSearches += o.webSearches; requests += o.requests
+        }
+
+        /** Dolar cinsinden yaklaşık maliyet. */
+        fun cost(): Double =
+            (input * Config.PRICE_INPUT + cacheWrite * Config.PRICE_CACHE_WRITE +
+                cacheRead * Config.PRICE_CACHE_READ + output * Config.PRICE_OUTPUT) / 1_000_000.0 +
+                webSearches * Config.PRICE_WEB_SEARCH
+
+        val tokens get() = input + cacheWrite + cacheRead + output
+
+        fun toJson(): JSONObject = JSONObject().put("in", input).put("cw", cacheWrite).put("cr", cacheRead)
+            .put("out", output).put("web", webSearches).put("req", requests)
+
+        companion object {
+            fun from(o: JSONObject) = Delta(
+                o.optLong("in"), o.optLong("cw"), o.optLong("cr"), o.optLong("out"), o.optLong("web"), o.optLong("req")
+            )
+
+            /** API cevabındaki "usage" nesnesinden. */
+            fun fromApi(u: JSONObject?): Delta = if (u == null) Delta() else Delta(
+                u.optLong("input_tokens"), u.optLong("cache_creation_input_tokens"), u.optLong("cache_read_input_tokens"),
+                u.optLong("output_tokens"),
+                u.optJSONObject("server_tool_use")?.optLong("web_search_requests") ?: 0, 1
+            )
+        }
+    }
+
+    private const val MAX_SESSIONS = 80
+    private lateinit var prefs: SharedPreferences
+    private val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val current = Delta()
+    @Volatile private var sessionStart = 0L
+
+    fun init(context: Context) {
+        if (::prefs.isInitialized) return
+        prefs = context.applicationContext.getSharedPreferences("claude_usage", Context.MODE_PRIVATE)
+    }
+
+    /** ClaudeClient her istekten sonra çağırır (arka plan iş parçacığı). */
+    @Synchronized
+    fun record(d: Delta) {
+        if (sessionStart == 0L) {
+            // Görüşme dışı istek (ör. görüşme özeti): son görüşmenin kaydına ekle
+            addToLast(d)
+            return
+        }
+        current.add(d)
+    }
+
+    @Synchronized
+    fun beginSession() {
+        sessionStart = System.currentTimeMillis()
+        current.input = 0; current.cacheWrite = 0; current.cacheRead = 0
+        current.output = 0; current.webSearches = 0; current.requests = 0
+    }
+
+    @Synchronized
+    fun endSession(label: String) {
+        if (sessionStart == 0L || !::prefs.isInitialized) return
+        val entry = current.toJson().put("t", sessionStart).put("end", System.currentTimeMillis())
+            .put("label", label.take(60))
+        sessionStart = 0L
+        if (current.requests == 0L) return
+        save((sessions() + entry).takeLast(MAX_SESSIONS))
+        AppLog.log("Görüşme kullanımı: ${current.tokens} token, ~${cents(current.cost())}")
+    }
+
+    private fun addToLast(d: Delta) {
+        if (!::prefs.isInitialized) return
+        val list = sessions().toMutableList()
+        val last = list.lastOrNull() ?: return
+        val merged = Delta.from(last).apply { add(d) }
+        val obj = merged.toJson().put("t", last.optLong("t")).put("end", last.optLong("end"))
+            .put("label", last.optString("label"))
+        list[list.lastIndex] = obj
+        save(list)
+    }
+
+    fun sessions(): List<JSONObject> {
+        if (!::prefs.isInitialized) return emptyList()
+        val arr = JSONArray(prefs.getString("sessions", "[]"))
+        return List(arr.length()) { arr.getJSONObject(it) }
+    }
+
+    fun total(filter: (Long) -> Boolean): Delta {
+        val d = Delta()
+        sessions().filter { filter(it.optLong("t")) }.forEach { d.add(Delta.from(it)) }
+        return d
+    }
+
+    fun isToday(t: Long) = dayFmt.format(Date(t)) == dayFmt.format(Date())
+    fun isThisMonth(t: Long) = dayFmt.format(Date(t)).take(7) == dayFmt.format(Date()).take(7)
+
+    fun cents(usd: Double): String =
+        if (usd < 0.01) String.format(Locale.US, "%.2f¢", usd * 100) else String.format(Locale.US, "$%.3f", usd)
+
+    private fun save(list: List<JSONObject>) = prefs.edit().putString("sessions", JSONArray(list).toString()).apply()
+}

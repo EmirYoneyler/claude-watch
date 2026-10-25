@@ -11,6 +11,16 @@ object Config {
      * Cevabın uzunluğunu sistem mesajı belirler. Kullanılmayan kısım ücretlendirilmez.
      */
     const val MAX_TOKENS = 16000
+    /**
+     * Kullanım ekranı için fiyatlar (dolar / 1 milyon token): Claude Haiku 5.5, 100 bin token altı istemler,
+     * 5 dakikalık önbellek. Modeli değiştirirsen bunları da güncelle. İnternet araması: arama başına.
+     */
+    const val PRICE_INPUT = 0.10
+    const val PRICE_OUTPUT = 0.50
+    const val PRICE_CACHE_WRITE = 0.125
+    const val PRICE_CACHE_READ = 0.01
+    const val PRICE_WEB_SEARCH = 0.01
+
     /** Görüşme özetlerini çıkaran ucuz model. */
     const val MEMORY_MODEL = "claude-haiku-5-5"
     /** Hafızada tutulacak son soru-cevap sayısı (maliyeti düşük tutar). */
