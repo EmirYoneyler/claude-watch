@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
 
         section(root, "Kullan")
         button(root, "🤖 Claude'u ara") { CallControl.startClaudeCall(this) }
+        button(root, "💬 Claude'a yaz (sessiz mod)") { startActivity(Intent(this, ChatActivity::class.java)) }
 
         section(root, "Kurulum (bir kez)")
         button(root, "1. Arama hesabını kaydet ve aç") {

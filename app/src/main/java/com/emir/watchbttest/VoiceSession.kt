@@ -54,6 +54,10 @@ object VoiceSession {
     var active = false
         private set
 
+    /** Yazılı sohbetten "beni ara" ile geçilirse konuşmanın devamı; bir sonraki görüşmeye taşınır. */
+    @Volatile
+    var handoff: Pair<Long, List<JSONObject>>? = null
+
     private val main = Handler(Looper.getMainLooper())
     private val tr = Locale("tr", "TR")
 
@@ -107,6 +111,12 @@ object VoiceSession {
 
     private val ready get() = ::app.isInitialized
 
+    /** Sesli ve yazılı kanalın ortak Claude istemcisi (aynı araçlar, aynı hafıza). */
+    fun client(context: Context): ClaudeClient {
+        init(context)
+        return claude
+    }
+
     fun nextVoice() = main.post { if (ready) speaker.nextVoice() }
 
     fun nextRate() = main.post { if (ready) speaker.nextRate() }
@@ -129,7 +139,14 @@ object VoiceSession {
             if (active) {
                 routeAudioToWatch()
                 val pitch = IdeaInbox.takePitch()
-                if (pitch != null) {
+                val carried = handoff?.takeIf { System.currentTimeMillis() - it.first < HANDOFF_MS }?.second
+                handoff = null
+                if (pitch == null && carried != null) {
+                    // Yazışmadan geçildi: konuşmanın devamı
+                    history.addAll(carried)
+                    trimHistory()
+                    say("Yazışmamıza devam edelim, dinliyorum.", ID_LISTEN)
+                } else if (pitch != null) {
                     // Claude seni bir fikir için aradı: selam yerine fikri kendisi anlatır
                     AppLog.log("Fikir anlatılıyor: ${pitch.optString("title")}")
                     ask(IdeaInbox.pitchPrompt(pitch))
@@ -414,7 +431,7 @@ object VoiceSession {
             listOf("görüşürüz", "hoşça kal", "güle güle").any { t.contains(it) }
     }
 
-    private fun isYes(text: String): Boolean {
+    internal fun isYes(text: String): Boolean {
         val t = text.lowercase(tr)
         if (listOf("hayır", "yapma", "iptal", "istemiyorum", "vazgeç").any { t.contains(it) }) return false
         return listOf("evet", "onay", "tamam", "olur", "yap", "kabul").any { t.contains(it) }
@@ -440,4 +457,5 @@ object VoiceSession {
 
     private const val ID_LISTEN = "listen"
     private const val ID_BYE = "bye"
+    private const val HANDOFF_MS = 5 * 60_000L
 }
