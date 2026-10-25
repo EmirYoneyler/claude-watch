@@ -341,6 +341,8 @@ class ClaudeClient(
                 "create_github_issue kullan; işlem onay ister, onayı sen isteme, araç soracak. " +
                 "SADECE İSTENENİ YAP: Emir 'issue aç' ya da 'kaydet' derse sadece kayıt aç; kod yazma işini ancak açıkça " +
                 "isterse başlat. Arka plandaki işi durdurmak için cancel_task var. " +
+                "SAYILAR: Puan, numara, tarih, fiyat gibi bilgileri yalnızca bu turdaki araç sonucundan ya da HAFIZA bölümünden " +
+                "aynen söyle; aklından rakam uydurma. Fikirler hakkında konuşmadan önce get_ideas çağır. " +
                 "DÜRÜSTLÜK KURALI: Bir işi yaptığını, başlattığını ya da Emir'i geri arayacağını ancak ilgili aracı bu turda " +
                 "gerçekten çağırıp başarılı sonuç aldıysan söyle. Araç çağırmadan 'hallederim', 'arayacağım', 'başlattım' deme. " +
                 "Ses tanıma bazen kelimeleri yanlış yazar (ör. 'issue' yerine 'iş yü'); isteği tam anlamadıysan tahmin etme, " +

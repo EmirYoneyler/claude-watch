@@ -100,7 +100,7 @@ object Memory {
         val ideas = IdeaInbox.ideas().takeLast(3)
         if (ideas.isNotEmpty()) {
             sb.append("Son fikirler: ").append(ideas.joinToString(" | ") {
-                "${it.optString("repo").substringAfter('/')}: ${it.optString("title")} (${it.optString("status")}" +
+                "${it.optString("repo").substringAfter('/')}: ${it.optString("title")} (puan ${it.optDouble("score")}, ${it.optString("status")}" +
                     (if (it.has("issue_url")) ", issue açıldı" else "") + ")"
             }).append(". ")
         }

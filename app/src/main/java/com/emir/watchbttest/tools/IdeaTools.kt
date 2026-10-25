@@ -5,6 +5,7 @@ import com.emir.watchbttest.AppLog
 import com.emir.watchbttest.Config
 import com.emir.watchbttest.ideas.GitHub
 import com.emir.watchbttest.ideas.IdeaInbox
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -24,14 +25,28 @@ class GetIdeasTool : AssistantTool {
     override fun run(input: JSONObject): String {
         val repo = input.optString("repo").trim().lowercase()
         val count = input.optInt("count", 5).coerceIn(1, 15)
-        val list = IdeaInbox.ideas()
+        // Her zaman GitHub'daki güncel fikir kutusundan oku; telefondaki kopya eksik olabilir
+        val local = IdeaInbox.ideas().associateBy { it.optString("id") }
+        val all = try {
+            val r = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/contents/inbox/ideas.json", raw = true)
+            if (r.ok) JSONArray(r.body).let { a -> List(a.length()) { a.getJSONObject(it) } }.map { remote ->
+                local[remote.optString("id")]?.let { l ->
+                    remote.put("status", l.optString("status"))
+                    if (l.has("issue_url")) remote.put("issue_url", l.optString("issue_url"))
+                }
+                remote
+            } else IdeaInbox.ideas()
+        } catch (e: Exception) {
+            IdeaInbox.ideas()
+        }
+        val list = all
             .filter { repo.isEmpty() || it.optString("repo").lowercase().contains(repo) }
             .takeLast(count).reversed()
         if (list.isEmpty()) return "Henüz fikir yok." + if (repo.isNotEmpty()) " ('$repo' için)" else ""
         return list.joinToString("\n") { i ->
             val steps = i.optJSONArray("steps")?.let { a -> List(a.length()) { a.getString(it) }.joinToString("; ") }
             "- id=${i.optString("id")} | ${i.optString("created_at").take(16)} | ${i.optString("repo")} | " +
-                "puan ${i.optDouble("score")} | durum ${i.optString("status")}${if (i.has("issue_url")) " (issue açıldı)" else ""}\n" +
+                "tür ${i.optString("kind").ifBlank { "improvement" }} | puan ${i.optDouble("score")} | durum ${i.optString("status").ifBlank { "yeni" }}${if (i.has("issue_url")) " (issue açıldı)" else ""}\n" +
                 "  ${i.optString("title")}: ${i.optString("idea")} Adımlar: ${steps ?: "-"}. " +
                 "Haber: ${i.optString("news_title")}"
         }
