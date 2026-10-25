@@ -280,7 +280,7 @@ object IdeaInbox {
             "1) ŞİMDİ sadece kısa bir selam ver ve müsait olup olmadığını sor, örneğin: 'Selam Emir, " +
             "${idea.optString("repo").substringAfter('/')} projen için aklıma bir şey geldi, iki dakikan var mı?' " +
             "Fikirden henüz hiç bahsetme, cevabını bekle.\n" +
-            "2) 'Evet' derse fikri en fazla üç kısa cümleyle, günlük ve sade Türkçeyle anlat: ne oldu, projene ne " +
+            "2) 'Evet' derse fikri en fazla iki kısa cümleyle, günlük ve sade Türkçeyle anlat: ne oldu, projene ne " +
             "kazandırır, ne kadar sürer. Teknik terim, sürüm numarası, kısaltma kullanma; zorunluysa ne demek olduğunu " +
             "birkaç kelimeyle söyle. Sonra 'Yapalım mı?' diye sor.\n" +
             "3) 'Kısa kes' derse tek cümleyle söyle. Ayrıntı isterse adımları yine sade dille, birer cümleyle anlat.\n" +
@@ -366,7 +366,7 @@ object IdeaInbox {
             "ve telefonu açtı.\n" +
             "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, istediğin ${job.optString("title")} işi bitti, iki dakikan var mı?' " +
             "Başka bir şey söyleme, cevabını bekle.\n" +
-            "2) 'Evet' derse sonucu aşağıdaki özetten en fazla üç kısa, sade cümleyle anlat. Ayrıntı sorarsa read_report " +
+            "2) 'Evet' derse sonucu aşağıdaki özetten en fazla iki kısa, sade cümleyle anlat. Ayrıntı sorarsa read_report " +
             "aracıyla raporu oku ve sorusunu cevapla. Raporun linkinin telefonuna bildirim olarak geldiğini söyle.\n" +
             "3) 'Sonra' derse 'Tamam, rapor GitHub'da duruyor' de ve end_call ile kapat.\n" +
             "İşin sonucu: ${when (job.optString("status")) {
@@ -382,7 +382,7 @@ object IdeaInbox {
             "aradın ve telefonu açtı.\n" +
             "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, ${pr.optString("repo").substringAfter('/')} projesindeki " +
             "görevin hazır, iki dakikan var mı?' Başka bir şey söyleme, cevabını bekle.\n" +
-            "2) 'Evet' derse ne yaptığını aşağıdaki özetten en fazla üç kısa, sade cümleyle anlat (teknik terim yok), " +
+            "2) 'Evet' derse ne yaptığını aşağıdaki özetten en fazla iki kısa, sade cümleyle anlat (teknik terim yok), " +
             "sonra 'Birleştireyim mi?' diye sor.\n" +
             "3) 'Evet' ya da 'birleştir' derse merge_pull_request aracını kullan; araç Emir'e onay soracak, sen ayrıca sorma. " +
             "Sonucu bir cümleyle söyle.\n" +
