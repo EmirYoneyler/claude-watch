@@ -41,11 +41,11 @@ class ClaudeClient(
      * Hata durumunda istisna fırlatır. Bu turda çalıştırılan araçların kısa kaydını
      * döndürür; sonraki turlarda Claude ne yaptığını hatırlasın diye geçmişe eklenir.
      */
-    fun ask(history: JSONArray, listener: Listener): List<String> {
+    fun ask(history: JSONArray, listener: Listener, channelNote: String = ""): List<String> {
         val msgs = JSONArray(history.toString()) // kopya; araç adımları buraya eklenir
         val actions = mutableListOf<String>()
         repeat(MAX_STEPS) {
-            val (content, stop) = streamWithRetry(msgs, listener)
+            val (content, stop) = streamWithRetry(msgs, listener, channelNote)
             when (stop) {
                 "tool_use" -> {
                     msgs.put(JSONObject().put("role", "assistant").put("content", content))
@@ -98,7 +98,7 @@ class ClaudeClient(
     }
 
     /** Henüz kullanıcıya hiçbir şey okunmadıysa geçici hatalarda tekrar dener. */
-    private fun streamWithRetry(msgs: JSONArray, listener: Listener): Pair<JSONArray, String> {
+    private fun streamWithRetry(msgs: JSONArray, listener: Listener, channelNote: String): Pair<JSONArray, String> {
         var last: Exception? = null
         for (attempt in 1..MAX_ATTEMPTS) {
             var emitted = false
@@ -109,7 +109,7 @@ class ClaudeClient(
                 }
             }
             try {
-                return streamOnce(msgs, wrapped)
+                return streamOnce(msgs, wrapped, channelNote)
             } catch (e: ApiException) {
                 if (!e.retryable || emitted || attempt == MAX_ATTEMPTS) throw e
                 last = e
@@ -133,14 +133,14 @@ class ClaudeClient(
      * Tek bir akışlı istek. Metin geldikçe cümleleri bildirir; sonunda araç
      * döngüsü için cevabın tam içeriğini ve stop_reason'ı döndürür.
      */
-    private fun streamOnce(msgs: JSONArray, listener: Listener): Pair<JSONArray, String> {
+    private fun streamOnce(msgs: JSONArray, listener: Listener, channelNote: String): Pair<JSONArray, String> {
         if (apiKey.isBlank()) throw ApiException("API anahtarı boş (local.properties'e ekle)", false)
 
         val body = JSONObject()
             .put("model", Config.MODEL)
             .put("max_tokens", Config.MAX_TOKENS)
             .put("stream", true)
-            .put("system", systemBlocks())
+            .put("system", systemBlocks(channelNote))
             .put("tools", tools.definitions())
             .put("messages", msgs)
 
@@ -322,13 +322,14 @@ class ClaudeClient(
      * Sabit talimatlar önbelleğe alınır (prompt caching): her mesajda yeniden gönderilen uzun kısım
      * tam fiyatın yaklaşık onda birine okunur. Saat ve hafıza gibi değişen kısım ayrı, önbelleksiz blokta.
      */
-    private fun systemBlocks(): JSONArray {
+    private fun systemBlocks(channelNote: String): JSONArray {
         val now = SimpleDateFormat("d MMMM yyyy EEEE, HH:mm", Locale("tr", "TR")).format(Date())
         val extra = try { contextNote() } catch (e: Exception) { "" }
         return JSONArray()
             .put(JSONObject().put("type", "text").put("text", SYSTEM_PROMPT)
                 .put("cache_control", JSONObject().put("type", "ephemeral")))
-            .put(JSONObject().put("type", "text").put("text", "Şu an: $now (Türkiye saati)." + (if (extra.isBlank()) "" else " $extra")))
+            .put(JSONObject().put("type", "text").put("text", "Şu an: $now (Türkiye saati)." + (if (extra.isBlank()) "" else " $extra") +
+                (if (channelNote.isBlank()) "" else " $channelNote")))
     }
 
     /** Sistem mesajına her istekte eklenen güncel bilgi (ör. okunmamış haber sayısı). */

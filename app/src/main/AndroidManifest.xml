@@ -56,6 +56,13 @@
             android:exported="false"
             android:label="Fikirler ve taramalar" />
 
+        <activity
+            android:name=".ChatActivity"
+            android:exported="false"
+            android:label="Claude'a yaz"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <!-- Uygulamayı arka planda ayakta ve internete bağlı tutar -->
         <service
             android:name=".AssistantService"
