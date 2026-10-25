@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity() {
         section(root, "Fikir Avcısı")
         ideaView = TextView(this).apply { textSize = 14f; setPadding(0, 0, 0, dp(4)) }
         root.addView(ideaView)
+        button(root, "📋 Fikirler ve taramalar") { startActivity(Intent(this, IdeasActivity::class.java)) }
         button(root, "💡 Fikir kutusunu şimdi kontrol et") {
             IdeaInbox.checkNow(this)
             AppLog.log("Fikir kutusu kontrol ediliyor...")

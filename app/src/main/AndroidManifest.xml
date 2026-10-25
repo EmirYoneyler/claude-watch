@@ -46,6 +46,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".IdeasActivity"
+            android:exported="false"
+            android:label="Fikirler ve taramalar" />
+
         <!-- Uygulamayı arka planda ayakta ve internete bağlı tutar -->
         <service
             android:name=".AssistantService"
