@@ -121,20 +121,26 @@ class IdeasActivity : AppCompatActivity() {
     private fun runCard(r: JSONObject) {
         val box = card()
         box.addView(text("Tarama · ${r.optString("time").take(16).replace('T', ' ')}", 16f, bold = true))
-        if (r.has("text")) {
-            box.addView(text(r.optString("text"), 13f))
+        val structured = r.has("ideas") || r.has("rejected") || r.has("sources")
+        if (!structured) {
+            // Eski kayıtlar: sadece ham rapor var; teknik satırları atla, sade kısmı göster
+            val plain = r.optString("text").lines()
+                .filterNot { l -> listOf("Çalışma:", "Repo kartları", "Haber toplama", "WebFetch", "Değerlendirilen", "seen", "state/")
+                    .any { l.contains(it) } }
+                .joinToString("\n").trim()
+            box.addView(text(plain.ifBlank { "Bu tarama için ayrıntı yok." }, 13f))
         } else {
             r.optString("sources").takeIf { it.isNotBlank() }?.let {
-                box.addView(text("Bakılan: $it · değerlendirilen ${r.optInt("evaluated")}", 12f, dim = true))
+                box.addView(text("Baktığı yerler: $it", 12f, dim = true))
             }
             val ideas = r.optJSONArray("ideas")
             box.addView(text(
-                if (ideas == null || ideas.length() == 0) "Fikir çıkmadı."
+                if (ideas == null || ideas.length() == 0) "Bu taramada sana değecek bir fikir çıkmadı."
                 else "Çıkan fikirler:\n" + List(ideas.length()) { "• " + ideas.getString(it) }.joinToString("\n"), 14f
             ))
             val rej = r.optJSONArray("rejected")
             if (rej != null && rej.length() > 0) {
-                box.addView(text("Elenenler:", 14f, bold = true))
+                box.addView(text("Baktı ama eledi:", 14f, bold = true))
                 for (k in 0 until rej.length()) {
                     val x = rej.getJSONObject(k)
                     val line = "• ${x.optString("title")}" +
