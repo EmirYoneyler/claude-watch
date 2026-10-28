@@ -108,6 +108,9 @@ class MainActivity : AppCompatActivity() {
             else IdeaInbox.callAbout(last, test = true)
         }
 
+        section(root, "Bildirimler (ne kaçırdım?)")
+        button(root, "🔔 Bildirim erişimini aç (WhatsApp)") { openNotificationAccess() }
+
         section(root, "Ses")
         button(root, "🔊 Sesi değiştir") { VoiceSession.nextVoice() }
         button(root, "⏩ Konuşma hızını değiştir") { VoiceSession.nextRate() }
@@ -241,6 +244,15 @@ class MainActivity : AppCompatActivity() {
             )
             refreshStatus()
         }
+    }
+
+    private fun openNotificationAccess() {
+        try {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+        AppLog.log("Listede Claude Watch'ı aç. Kayıtlar yalnızca telefonda, son 48 saat; doğrulama kodları saklanmaz.")
     }
 
     private fun isIgnoringBatteryLimits(): Boolean =
