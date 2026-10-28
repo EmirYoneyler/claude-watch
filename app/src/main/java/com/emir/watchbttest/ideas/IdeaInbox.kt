@@ -69,6 +69,12 @@ object IdeaInbox {
         task = null
     }
 
+    /** Fikir kutusunu bu iş parçacığında hemen kontrol eder (ekranlar için). */
+    fun checkBlocking(context: Context) {
+        init(context)
+        safeCheck(manual = true)
+    }
+
     fun checkNow(context: Context) {
         init(context)
         executor().execute { safeCheck(manual = true) }

@@ -28,6 +28,7 @@ class AssistantService : Service() {
         WatchLink.init(this)
         com.emir.watchbttest.ideas.IdeaInbox.start(this)
         AppLog.log("Arka plan servisi çalışıyor.")
+        Watchdog.schedule(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY

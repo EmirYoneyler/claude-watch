@@ -36,11 +36,11 @@ class IdeasActivity : AppCompatActivity() {
         render()
         // Kutuyu tazele, sonra yeniden çiz
         thread {
+            IdeaInbox.checkBlocking(this)
             IdeaInbox.refreshJobsNow()
             runOnUiThread { render() }
             loadRuns()
         }
-        IdeaInbox.checkNow(this)
     }
 
     private fun render() {
