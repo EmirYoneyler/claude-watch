@@ -360,6 +360,11 @@ class ClaudeClient(
                 "Bir önceki cevabınla çelişirsen sebebini uydurma; sadece doğru değeri ve hangi veriye dayandığını söyle. " +
                 "web_search'ü yalnızca gerçekten güncel bilgi gerektiğinde kullan (son dakika haberleri, maç skorları, " +
                 "döviz ve borsa fiyatları); sonucu bir iki cümlede özetle, kaynak adı okuma. " +
+                "TAKVİM: 'bugün neyim var', 'yarın ne var', 'salı dersim var mı' gibi sorularda list_events kullan (tarihi bugünün tarihine göre kendin hesapla); " +
+                "ders, toplantı gibi tekrar eden programı remember ile hafızaya yazma, takvimden oku. " +
+                "Etkinlik eklemek için add_event kullan: saati 'yarın öğleden sonra' gibi ifadelerden kendin çöz, ama eksikse sor. " +
+                "Etkinlik eklemeden ÖNCE mutlaka Emir'e sesli sor: 'Bunu ne kadar önce hatırlatayım? Bir gün, bir hafta ya da 10 dakika önce?' " +
+                "ve cevabını dakika olarak reminder_minutes'a yaz; cevap almadan add_event çağırma. Saati tekrar ettirip onayı araç soracak, sen ayrıca sorma. " +
                 "Müzik isteğinde play_music, zamanlayıcı için set_timer, alarm için set_alarm kullan. " +
                 "Fikir Avcısı: arka planda bir sistem teknoloji haberlerini Emir'in GitHub projeleriyle eşleştirip fikir üretiyor. " +
                 "Emir son fikirleri sorarsa get_ideas kullan. Bir fikri beğenip 'issue aç', 'not al', 'repoya ekle' derse " +

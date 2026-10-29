@@ -11,7 +11,7 @@ import com.emir.watchbttest.ideas.IdeaInbox
 /**
  * Bekçi: Xiaomi gibi telefonlar arka plan servisini zamanla kapatabiliyor; o zaman fikir kutusu
  * kontrol edilmiyor ve Claude seni aramıyor. Bu alıcı 30 dakikada bir (ve telefon açılınca)
- * servisi yeniden ayağa kaldırır ve fikir kutusuna bakar.
+ * servisi yeniden ayağa kaldırır, fikir kutusuna bakar ve yaklaşan etkinlik hatırlatmalarını yeniden kurar.
  */
 class Watchdog : BroadcastReceiver() {
 
@@ -23,6 +23,7 @@ class Watchdog : BroadcastReceiver() {
             schedule(context)
             IdeaInbox.init(context)
             IdeaInbox.checkNow(context)
+            CalendarReminders.rescan(context)
         } catch (e: Exception) {
             AppLog.log("Bekçi hatası: ${e.message}")
         } finally {
