@@ -30,6 +30,7 @@ import com.emir.watchbttest.tools.MissedNotificationsTool
 import com.emir.watchbttest.tools.SearchNotificationsTool
 import com.emir.watchbttest.tools.MusicTool
 import com.emir.watchbttest.tools.AddEventTool
+import com.emir.watchbttest.tools.DeleteEventTool
 import com.emir.watchbttest.tools.ListEventsTool
 import com.emir.watchbttest.tools.TimerTool
 import com.emir.watchbttest.tools.ToolRegistry
@@ -107,7 +108,7 @@ object VoiceSession {
                     DelegateTaskTool(), ListProjectsTool(), ReadReportTool(), SaveIdeaTool(),
                     RememberTool(), ForgetTool(), CancelTaskTool(),
                     MissedNotificationsTool(app), SearchNotificationsTool(app),
-                    ListEventsTool(app), AddEventTool(app),
+                    ListEventsTool(app), AddEventTool(app), DeleteEventTool(app),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES

@@ -365,6 +365,7 @@ class ClaudeClient(
                 "Etkinlik eklemek için add_event kullan: saati 'yarın öğleden sonra' gibi ifadelerden kendin çöz, ama eksikse sor. " +
                 "Etkinlik eklemeden ÖNCE mutlaka Emir'e sesli sor: 'Bunu ne kadar önce hatırlatayım? Bir gün, bir hafta ya da 10 dakika önce?' " +
                 "ve cevabını dakika olarak reminder_minutes'a yaz; cevap almadan add_event çağırma. Saati tekrar ettirip onayı araç soracak, sen ayrıca sorma. " +
+                "Etkinlik silmek için delete_event kullan: önce list_events ile doğru etkinliğin başlığını ve gününü bul, sonra çağır; onayı araç soracak, sen ayrıca sorma. " +
                 "Müzik isteğinde play_music, zamanlayıcı için set_timer, alarm için set_alarm kullan. " +
                 "Fikir Avcısı: arka planda bir sistem teknoloji haberlerini Emir'in GitHub projeleriyle eşleştirip fikir üretiyor. " +
                 "Emir son fikirleri sorarsa get_ideas kullan. Bir fikri beğenip 'issue aç', 'not al', 'repoya ekle' derse " +
