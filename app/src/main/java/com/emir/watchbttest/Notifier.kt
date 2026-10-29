@@ -16,6 +16,8 @@ object Notifier {
     private const val CH_REPLIES = "claude_replies"
     private const val CH_SERVICE = "claude_service"
     private const val CH_IDEAS = "claude_ideas"
+    private const val CH_CALENDAR = "claude_calendar"
+    private var reminderId = 6000
     private var ideaId = 5000
     private const val ID_REPLY = 4242
     const val ID_SERVICE = 4243
@@ -33,6 +35,13 @@ object Notifier {
             NotificationChannel(CH_IDEAS, "Fikir Avcısı", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Haberlerden projelerin için çıkan fikirler (saate de gelir)"
                 enableVibration(true)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_CALENDAR, "Takvim hatırlatmaları", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Yaklaşan etkinlikler (saate titreşimli gelir)"
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 400, 200, 400)
             }
         )
         nm.createNotificationChannel(
@@ -79,6 +88,26 @@ object Notifier {
             if (ideaId > 5050) ideaId = 5000
         } catch (e: SecurityException) {
             AppLog.log("Bildirim izni yok; fikir bildirimi gösterilemedi.")
+        }
+    }
+
+    /** Takvim hatırlatması; titreşimli, Huawei Health saate iletir. */
+    fun showReminder(context: Context, title: String, text: String) {
+        val n = NotificationCompat.Builder(context, CH_CALENDAR)
+            .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVibrate(longArrayOf(0, 400, 200, 400))
+            .setContentIntent(openAppIntent(context))
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(reminderId++, n)
+            if (reminderId > 6050) reminderId = 6000
+        } catch (e: SecurityException) {
+            AppLog.log("Bildirim izni yok; takvim hatırlatması gösterilemedi.")
         }
     }
 
