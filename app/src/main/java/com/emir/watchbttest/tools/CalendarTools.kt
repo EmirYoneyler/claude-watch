@@ -106,6 +106,82 @@ class ListEventsTool(private val app: Context) : AssistantTool {
     }
 }
 
+/** Telefondaki takvimden, başlık ve tarihe göre bulduğu tek bir etkinliği siler (sesli onay ister). */
+class DeleteEventTool(private val app: Context) : AssistantTool {
+
+    override val name = "delete_event"
+    override val description =
+        "Telefondaki takvimden bir etkinliği siler. Etkinliği başlığı ve tarihiyle bulur (gerekirse saatiyle). " +
+            "Önce list_events ile doğru etkinliği ve tarihini netleştir. Silmeden önce araç Emir'e sesli onay sorar. " +
+            "Başlık ve tarih eşleşmezse ya da birden çok etkinlik eşleşirse hiçbir şey silinmez."
+    override val inputSchema = objectSchema(
+        "title" to stringProp("Silinecek etkinliğin başlığı (tam eşleşir), ör. 'Alarm 05:30'"),
+        "date" to stringProp("Etkinliğin günü, yyyy-MM-dd (Türkiye saati)"),
+        "time" to stringProp("İsteğe bağlı başlangıç saati HH:mm; aynı gün aynı başlıkta birden çok etkinlik varsa ver"),
+        required = listOf("title", "date")
+    )
+
+    override val needsConfirmation = true
+
+    override fun confirmationQuestion(input: JSONObject): String {
+        val day = parse("yyyy-MM-dd", input.optString("date")) ?: return "Bu etkinliği takvimden sileyim mi?"
+        val dayText = SimpleDateFormat("d MMMM yyyy EEEE", TR).apply { timeZone = ISTANBUL }.format(day)
+        val time = input.optString("time").trim().takeIf { it.isNotEmpty() }?.let { " saat $it" }.orEmpty()
+        return "${input.optString("title")}, $dayText$time etkinliğini takvimden sileyim mi?"
+    }
+
+    override fun run(input: JSONObject): String {
+        if (!has(app, Manifest.permission.WRITE_CALENDAR) || !has(app, Manifest.permission.READ_CALENDAR)) {
+            return "Takvim izni yok. Emir uygulamayı açıp takvim iznini vermeli."
+        }
+        val title = input.optString("title").trim()
+        if (title.isEmpty()) return "Başlık yok."
+        val day = parse("yyyy-MM-dd", input.optString("date")) ?: return "Tarih anlaşılamadı (yyyy-MM-dd bekleniyor)."
+        val timeStr = input.optString("time").trim()
+        val time = if (timeStr.isEmpty()) null else parse("HH:mm", timeStr) ?: return "Saat anlaşılamadı (HH:mm bekleniyor)."
+
+        val cal = Calendar.getInstance(ISTANBUL, TR).apply { this.time = day }
+        val dayStart = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, 1)
+        val dayEnd = cal.timeInMillis
+
+        return try {
+            val matches = mutableListOf<Pair<Long, Long>>() // id, başlangıç
+            app.contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART),
+                "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} < ? AND " +
+                    "${CalendarContract.Events.DELETED} = 0 AND ${CalendarContract.Events.ALL_DAY} = 0",
+                arrayOf(dayStart.toString(), dayEnd.toString()), null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    if (!c.getString(1).orEmpty().trim().equals(title, ignoreCase = true)) continue
+                    val begin = c.getLong(2)
+                    if (time != null && fmt("HH:mm").format(Date(begin)) != fmt("HH:mm").format(time)) continue
+                    matches += c.getLong(0) to begin
+                }
+            }
+            when {
+                matches.isEmpty() -> "Bu başlık ve tarihte etkinlik bulunamadı; hiçbir şey silinmedi."
+                matches.size > 1 -> "Aynı başlık ve günde ${matches.size} etkinlik var (" +
+                    matches.joinToString { fmt("HH:mm").format(Date(it.second)) } +
+                    "); hiçbiri silinmedi. Saati belirterek tekrar dene."
+                else -> {
+                    val (id, begin) = matches[0]
+                    val deleted = app.contentResolver.delete(
+                        ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null
+                    )
+                    if (deleted <= 0) return "Etkinlik silinemedi."
+                    CalendarReminders.rescan(app)
+                    "Silindi: $title, ${fmt("d MMMM EEEE HH:mm").format(Date(begin))}."
+                }
+            }
+        } catch (e: Exception) {
+            "Etkinlik silinemedi: ${e.message}"
+        }
+    }
+}
+
 /** Telefondaki takvime etkinlik ekler ve saate titreşimli hatırlatma kurar. */
 class AddEventTool(private val app: Context) : AssistantTool {
 
