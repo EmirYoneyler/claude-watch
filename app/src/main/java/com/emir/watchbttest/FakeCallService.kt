@@ -113,6 +113,7 @@ class ClaudeConnection : Connection() {
         VoiceSession.stop()
         setDisconnected(DisconnectCause(cause))
         destroy()
+        VoiceSession.releaseAudio()
         if (FakeCallService.current === this) FakeCallService.current = null
         AppLog.log(message)
     }

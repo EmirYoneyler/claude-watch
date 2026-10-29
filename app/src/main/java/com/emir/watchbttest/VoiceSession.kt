@@ -183,6 +183,7 @@ object VoiceSession {
         )
         Memory.summarizeAsync(ArrayList(history), claude)
         WatchLink.status("Hazır")
+        main.postDelayed({ releaseAudio() }, 300)
         // İstenen şarkı varsa görüşme kapandıktan sonra çal
         main.postDelayed({ music.playPending() }, 900)
     }
@@ -448,6 +449,22 @@ object VoiceSession {
         val t = text.lowercase(tr)
         if (listOf("hayır", "yapma", "iptal", "istemiyorum", "vazgeç").any { t.contains(it) }) return false
         return listOf("evet", "onay", "tamam", "olur", "yap", "kabul").any { t.contains(it) }
+    }
+
+    /**
+     * Görüşme bitince ses yönlendirmesini bırakır. Bırakılmazsa telefon "hâlâ görüşmede" sanıp
+     * saate/kulaklığa yönlendirilmiş kalır ve telefonun başka hiçbir yerinden ses gelmez.
+     */
+    fun releaseAudio() {
+        if (!::app.isInitialized) return
+        try {
+            val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.clearCommunicationDevice()
+            am.mode = AudioManager.MODE_NORMAL
+            AppLog.log("Ses yönlendirmesi bırakıldı.")
+        } catch (e: Exception) {
+            AppLog.log("Ses bırakılamadı: ${e.message}")
+        }
     }
 
     private fun routeAudioToWatch() {
