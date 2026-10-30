@@ -31,6 +31,9 @@ object Config {
     // ---- Fikir Avcısı (idea-scout reposu) ----
     /** Fikirlerin yazıldığı GitHub reposu (GitHub Actions burada çalışır). */
     const val SCOUT_REPO = "EmirYoneyler/idea-scout"
+
+    /** Uygulamanın derlenmiş sürümlerinin yayınlandığı repo (bilgisayarsız güncelleme). */
+    const val UPDATE_REPO = "EmirYoneyler/claude-watch"
     /** Fikir kutusu kaç dakikada bir kontrol edilsin. */
     const val IDEA_POLL_MIN = 15
     /** Fikir araması yalnızca bu saatler arasında yapılır (24 saat biçimi). */

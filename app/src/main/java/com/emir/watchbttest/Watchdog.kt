@@ -24,6 +24,7 @@ class Watchdog : BroadcastReceiver() {
             IdeaInbox.init(context)
             IdeaInbox.checkNow(context)
             CalendarReminders.rescan(context)
+            Updater.checkInBackground(context)
         } catch (e: Exception) {
             AppLog.log("Bekçi hatası: ${e.message}")
         } finally {

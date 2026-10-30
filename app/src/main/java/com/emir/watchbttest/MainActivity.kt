@@ -44,6 +44,12 @@ class MainActivity : AppCompatActivity() {
         setContentView(buildUi())
         requestRuntimePermissions()
         AssistantService.start(this)
+        if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) Updater.checkAndInstall(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_UPDATE, false)) Updater.checkAndInstall(this)
     }
 
     override fun onResume() {
@@ -110,6 +116,9 @@ class MainActivity : AppCompatActivity() {
 
         section(root, "Bildirimler (ne kaçırdım?)")
         button(root, "🔔 Bildirim erişimini aç (WhatsApp)") { openNotificationAccess() }
+
+        section(root, "Güncelleme")
+        button(root, "⬆️ Güncellemeleri kontrol et (sürüm ${BuildConfig.VERSION_CODE})") { Updater.checkAndInstall(this) }
 
         section(root, "Ses")
         button(root, "🔊 Sesi değiştir") { VoiceSession.nextVoice() }
@@ -281,8 +290,9 @@ class MainActivity : AppCompatActivity() {
         AppLog.log("Xiaomi'de ayrıca: Uygulama bilgisi → Diğer izinler → 'Arka planda açılır pencereler' ve 'Kilit ekranında göster'.")
     }
 
-    private companion object {
-        const val REQ_PERMS = 1
-        const val REQ_REDIRECT = 42
+    companion object {
+        private const val REQ_PERMS = 1
+        private const val REQ_REDIRECT = 42
+        const val EXTRA_UPDATE = "update"
     }
 }

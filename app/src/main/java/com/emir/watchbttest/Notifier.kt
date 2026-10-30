@@ -91,6 +91,30 @@ object Notifier {
         }
     }
 
+    /** Yeni uygulama sürümü hazır; dokununca uygulama açılıp güncellemeyi başlatır. */
+    fun showUpdate(context: Context, version: Int, notes: String) {
+        val pi = PendingIntent.getActivity(
+            context, 1,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_UPDATE, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(context, CH_IDEAS)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Claude Watch güncellemesi hazır (sürüm $version)")
+            .setContentText(notes.ifBlank { "Kurmak için dokun." })
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(7000, n)
+        } catch (e: SecurityException) {
+            AppLog.log("Bildirim izni yok; güncelleme bildirimi gösterilemedi.")
+        }
+    }
+
     /** Takvim hatırlatması; titreşimli, Huawei Health saate iletir. */
     fun showReminder(context: Context, title: String, text: String) {
         val n = NotificationCompat.Builder(context, CH_CALENDAR)
