@@ -32,6 +32,9 @@ object TextChat {
     private val main = Handler(Looper.getMainLooper())
     private val history = ArrayList<JSONObject>()
     private var pendingConfirm: CompletableFuture<Boolean>? = null
+
+    /** Bir araç "evet / hayır" cevabı bekliyor; bu sırada Claude meşgul olsa da mesaj gönderilebilmeli. */
+    val waitingConfirm get() = pendingConfirm != null
     private var turn = 0
     private var appRef: Context? = null
     private val idleEnd = Runnable { endSession() }
@@ -130,7 +133,7 @@ object TextChat {
                     add(false, "$question (evet / hayır)")
                 }
                 return try {
-                    f.get(120, TimeUnit.SECONDS)
+                    f.get(10, TimeUnit.MINUTES)
                 } catch (e: Exception) {
                     main.post { if (pendingConfirm === f) pendingConfirm = null }
                     false

@@ -103,8 +103,12 @@ class ChatActivity : AppCompatActivity() {
                 setPadding(0, dp(6), 0, dp(6))
             })
         }
-        status.text = if (TextChat.busy) "Claude yazıyor…" else ""
-        sendBtn.isEnabled = !TextChat.busy
+        status.text = when {
+            TextChat.waitingConfirm -> "Onayını bekliyor: evet ya da hayır yaz"
+            TextChat.busy -> "Claude yazıyor…"
+            else -> ""
+        }
+        sendBtn.isEnabled = !TextChat.busy || TextChat.waitingConfirm
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
