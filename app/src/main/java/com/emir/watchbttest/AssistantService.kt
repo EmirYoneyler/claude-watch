@@ -27,7 +27,7 @@ class AssistantService : Service() {
         VoiceSession.init(this)
         WatchLink.init(this)
         com.emir.watchbttest.ideas.IdeaInbox.start(this)
-        AppLog.log("Arka plan servisi çalışıyor.")
+        AppLog.log("Arka plan servisi çalışıyor (sürüm ${BuildConfig.VERSION_CODE}).")
         Watchdog.schedule(this)
         Thread { CalendarReminders.rescan(this) }.start()
     }
