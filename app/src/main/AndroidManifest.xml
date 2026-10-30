@@ -75,6 +75,10 @@
         </provider>
 
         <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".CalendarReminderReceiver"
             android:exported="false" />
 

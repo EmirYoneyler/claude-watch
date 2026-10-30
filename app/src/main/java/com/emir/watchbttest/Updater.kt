@@ -6,7 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.core.content.FileProvider
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.pm.PackageInstaller
 import com.emir.watchbttest.ideas.GitHub
 import org.json.JSONObject
 import java.io.File
@@ -73,8 +75,14 @@ object Updater {
                 }
                 AppLog.log("Yeni sürüm ${r.version} indiriliyor...")
                 val file = download(activity, r.assetId)
-                AppLog.log("İndirildi. Açılan ekranda 'Güncelle'ye bas.")
-                activity.runOnUiThread { install(activity, file) }
+                val head = file.inputStream().use { val b = ByteArray(2); it.read(b); String(b) }
+                AppLog.log("İndirildi: ${file.length() / 1024} KB")
+                if (head != "PK" || file.length() < 1_000_000) {
+                    AppLog.log("İnen dosya uygulama paketi değil, güncelleme iptal.")
+                    return@thread
+                }
+                install(activity, file)
+                AppLog.log("Açılan ekranda 'Güncelle'ye bas.")
             } catch (e: Exception) {
                 AppLog.log("Güncelleme başarısız: ${e.message}")
             }
@@ -112,12 +120,41 @@ object Updater {
         return out
     }
 
+    /**
+     * Android'in kendi kurulum oturumuyla kurar (dosya bağlantısı paylaşmak yerine paketi doğrudan
+     * sisteme yazar; Xiaomi'nin "paket geçersiz" hatasını önler). Onay ekranını [UpdateReceiver] açar.
+     */
     private fun install(context: Context, file: File) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            .apply { setAppPackageName(context.packageName) }
+        val id = installer.createSession(params)
+        installer.openSession(id).use { s ->
+            file.inputStream().use { input ->
+                s.openWrite("claude-watch.apk", 0, file.length()).use { out ->
+                    input.copyTo(out)
+                    s.fsync(out)
+                }
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+            val pi = PendingIntent.getBroadcast(context, id, Intent(context, UpdateReceiver::class.java), flags)
+            s.commit(pi.intentSender)
+        }
+    }
+}
+
+/** Kurulum oturumunun sonucu: onay gerekiyorsa sistemin "Güncelle" ekranını açar, hatayı günlüğe yazar. */
+class UpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            PackageInstaller.STATUS_SUCCESS -> AppLog.log("Güncelleme kuruldu.")
+            else -> AppLog.log("Güncelleme kurulamadı ($status): ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+        }
     }
 }
