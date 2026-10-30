@@ -8,6 +8,7 @@ name: Uygulamayi derle ve yayinla
 #   APP_GITHUB_TOKEN    - telefondaki GitHub anahtarı (local.properties'teki GITHUB_TOKEN ile aynı)
 #   DEBUG_KEYSTORE_B64  - bilgisayardaki ~/.android/debug.keystore dosyasının base64 hali
 #                         (Android Studio ile aynı imza = uygulamayı silmeden üstüne kurulur)
+# Elle başlatmak için: Actions -> "Uygulamayi derle ve yayinla" -> Run workflow.
 # Bunlardan biri eksikse uygulama yine derlenir (kod hatası var mı görülür) ama yayınlanmaz.
 
 on:
