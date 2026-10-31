@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.emir.watchbttest.tools.JobTour
 
 /** Sessiz mod ekranı: Claude'a yaz, cevabı yazılı al. Mantık [TextChat]'te. */
 class ChatActivity : AppCompatActivity() {
@@ -20,6 +21,9 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var input: EditText
     private lateinit var sendBtn: Button
     private lateinit var status: TextView
+    private lateinit var snippetBox: LinearLayout
+    private lateinit var snippetTitle: TextView
+    private lateinit var snippetText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(androidx.appcompat.R.style.Theme_AppCompat_DayNight)
@@ -33,6 +37,13 @@ class ChatActivity : AppCompatActivity() {
         super.onResume()
         TextChat.onChange = { render() }
         render()
+        showSnippet()
+    }
+
+    private fun showSnippet() {
+        val s = JobTour.shown
+        snippetBox.visibility = if (s == null) View.GONE else View.VISIBLE
+        if (s != null) { snippetTitle.text = s.first; snippetText.text = s.second }
     }
 
     override fun onPause() {
@@ -60,6 +71,22 @@ class ChatActivity : AppCompatActivity() {
         root.addView(top)
         status = TextView(this).apply { textSize = 12f; setPadding(0, 0, 0, dp(4)) }
         root.addView(status)
+
+        // "Şunu aç": anlatılan işin ilgili dosya parçası
+        snippetBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val snipTop = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        snippetTitle = TextView(this).apply { textSize = 13f; setTypeface(typeface, Typeface.BOLD) }
+        snipTop.addView(snippetTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        snipTop.addView(Button(this).apply {
+            text = "Kapat"
+            isAllCaps = false
+            setOnClickListener { JobTour.shown = null; showSnippet() }
+        })
+        snippetBox.addView(snipTop)
+        snippetText = TextView(this).apply { textSize = 11f; typeface = Typeface.MONOSPACE; setTextIsSelectable(true) }
+        snippetBox.addView(ScrollView(this).apply { addView(snippetText) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(220)))
+        root.addView(snippetBox)
 
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll = ScrollView(this).apply { addView(list) }

@@ -33,6 +33,9 @@ import com.emir.watchbttest.tools.AddEventTool
 import com.emir.watchbttest.tools.DeleteEventTool
 import com.emir.watchbttest.tools.ListEventsTool
 import com.emir.watchbttest.tools.TimerTool
+import com.emir.watchbttest.tools.ExplainJobTool
+import com.emir.watchbttest.tools.MarkReviewAskedTool
+import com.emir.watchbttest.tools.OpenFilePartTool
 import com.emir.watchbttest.tools.ToolRegistry
 import com.emir.watchbttest.tools.WeatherTool
 import org.json.JSONArray
@@ -107,6 +110,7 @@ object VoiceSession {
                     GetIdeasTool(), CreateIssueTool(), GetPullRequestsTool(), MergePullRequestTool(),
                     DelegateTaskTool(), ListProjectsTool(), ReadReportTool(), SaveIdeaTool(),
                     RememberTool(), ForgetTool(), CancelTaskTool(),
+                    ExplainJobTool { claude }, OpenFilePartTool(app), MarkReviewAskedTool(),
                     MissedNotificationsTool(app), SearchNotificationsTool(app),
                     ListEventsTool(app), AddEventTool(app), DeleteEventTool(app),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
