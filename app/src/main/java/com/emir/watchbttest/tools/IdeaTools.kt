@@ -332,6 +332,43 @@ class SaveIdeaTool : AssistantTool {
     }
 }
 
+/** Emir'in GitHub hesabında yeni (varsayılan olarak özel) bir repo açar. */
+class CreateRepoTool : AssistantTool {
+    override val name = "create_repo"
+    override val description =
+        "Emir'in GitHub hesabında (EmirYoneyler) yeni bir repo oluşturur; içine kısa bir README konur. Emir yeni bir " +
+            "proje başlatmak istediğinde kullan; ardından işi yaptırmak için delegate_task'a bu repoyu ver. Onay istenir."
+    override val inputSchema = objectSchema(
+        "name" to stringProp("Repo adı: küçük harf, rakam ve tire (ör. kasim-fiyat-takip)"),
+        "description" to stringProp("Bir cümlelik açıklama (Türkçe)"),
+        "public" to JSONObject().put("type", "boolean").put("description", "Herkese açık mı? Emir açıkça istemedikçe false."),
+        required = listOf("name", "description")
+    )
+    override val needsConfirmation = true
+
+    override fun confirmationQuestion(input: JSONObject): String =
+        "GitHub'da ${input.optString("name")} adında ${if (input.optBoolean("public")) "herkese açık" else "özel"} " +
+            "yeni bir repo açıyorum. Onaylıyor musun?"
+
+    override fun run(input: JSONObject): String {
+        val name = input.optString("name").trim().lowercase()
+            .replace(Regex("[^a-z0-9._-]+"), "-").trim('-').take(80)
+        if (name.isEmpty()) return "Geçerli bir repo adı yok."
+        val res = GitHub.request(
+            "POST", "/user/repos",
+            JSONObject().put("name", name).put("description", input.optString("description"))
+                .put("private", !input.optBoolean("public")).put("auto_init", true).toString()
+        )
+        return when (res.code) {
+            201 -> "Oluşturuldu: EmirYoneyler/$name (${JSONObject(res.body).optString("html_url")}). " +
+                "İşi başlatmak için delegate_task'a repo=EmirYoneyler/$name ver."
+            422 -> "Bu adla bir repo zaten var ya da ad geçersiz: EmirYoneyler/$name."
+            401, 403, 404 -> "Repo açma yetkim yok (HTTP ${res.code}). Emir'in GitHub anahtarına 'Administration: Read and write' izni eklemesi gerekiyor."
+            else -> "Repo oluşturulamadı (HTTP ${res.code})."
+        }
+    }
+}
+
 /** Emir'in "bunu hatırla" dediği bilgiyi kalıcı hafızaya yazar. */
 class RememberTool : AssistantTool {
     override val name = "remember"
