@@ -19,6 +19,7 @@ object Memory {
 
     private const val MAX_NOTES = 25
     private const val MAX_FACTS = 40
+    private const val MAX_LEARNED = 30
     private lateinit var prefs: SharedPreferences
     private val fmt = SimpleDateFormat("d MMM HH:mm", Locale("tr", "TR"))
     private val ready get() = ::prefs.isInitialized
@@ -46,6 +47,33 @@ object Memory {
         save("facts", after)
         before.size - after.size
     }
+
+    // ---------- Öğrendiklerim (anlatılan işler) ----------
+
+    /** Sesli turla anlatılan bir işi "öğrendiklerim" listesine yazar (aynı iş tekrar yazılmaz). */
+    fun learn(item: String) = synchronized(this) {
+        val t = item.trim()
+        if (!ready || t.isEmpty()) return@synchronized
+        val key = t.substringBefore(':')
+        if (list("learned").any { it.substringAfter("] ").substringBefore(':') == key }) return@synchronized
+        save("learned", (list("learned") + "[${dayFmt.format(Date())}] $t").takeLast(MAX_LEARNED))
+    }
+
+    private val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+    /** Bir haftadan eski, henüz tekrar sorulmamış bir madde varsa tekrar sorusu için verir. */
+    private fun dueReview(): String? {
+        val limit = System.currentTimeMillis() - 7 * 86_400_000L
+        val last = prefs.getLong("review_at", 0)
+        if (last > System.currentTimeMillis() - 7 * 86_400_000L) return null
+        return list("learned").firstOrNull {
+            val d = try { dayFmt.parse(it.substring(1, 11))?.time ?: Long.MAX_VALUE } catch (e: Exception) { Long.MAX_VALUE }
+            d < limit
+        }
+    }
+
+    /** Tekrar sorusu sorulduktan sonra çağrılır; bir hafta bir daha sorulmaz. */
+    fun reviewAsked() = prefs.edit().putLong("review_at", System.currentTimeMillis()).apply()
 
     // ---------- Görüşme özetleri ----------
 
@@ -103,6 +131,14 @@ object Memory {
                 "${it.optString("repo").substringAfter('/')}: ${it.optString("title")} (puan ${it.optDouble("score")}, ${it.optString("status")}" +
                     (if (it.has("issue_url")) ", issue açıldı" else "") + ")"
             }).append(". ")
+        }
+        val learned = list("learned").takeLast(5)
+        if (learned.isNotEmpty()) {
+            sb.append("Emir'e anlatılan işler (öğrendiklerim): ").append(learned.joinToString(" | ")).append(". ")
+            dueReview()?.let {
+                sb.append("Görüşmenin uygun bir yerinde bir kez haftalık tekrar sorusu sor: '$it' işiyle ilgili tek soru; " +
+                    "sorduktan sonra mark_review_asked aracını çağır. ")
+            }
         }
         if (sb.isEmpty()) return ""
         return "HAFIZA (Emir sorarsa ya da konu açılırsa kullan; kendiliğinden sayıp dökme): $sb"

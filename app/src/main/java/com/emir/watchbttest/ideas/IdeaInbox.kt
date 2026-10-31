@@ -325,6 +325,18 @@ object IdeaInbox {
         val remote = List(arr.length()) { arr.getJSONObject(it) }
         val firstRun = !prefs.contains("prs")
         val local = prs().associateBy { it.optString("id") }.toMutableMap()
+        // status ya da pr_url değişen işler (ör. çalışıyordu → hazır): güncelle ve haber ver
+        val changed = if (firstRun) emptyList() else remote.filter { r ->
+            local[r.optString("id")]?.let { l ->
+                l.optString("status") != r.optString("status") || l.optString("pr_url") != r.optString("pr_url")
+            } ?: false
+        }
+        changed.forEach { r ->
+            local[r.optString("id")]?.let { l ->
+                listOf("status", "pr_url", "pr_number", "summary").forEach { k -> if (r.has(k)) l.put(k, r.get(k)) }
+            }
+            notifyPr(r)
+        }
         val fresh = remote.filter { it.optString("id") !in local }
         fresh.forEach { it.put("_kind", "pr").put("heard", firstRun); local[it.optString("id")] = it }
         prefs.edit().putString(
@@ -357,7 +369,7 @@ object IdeaInbox {
             else -> "⚠️ $name: iş tamamlanamadı"
         }
         val hint = when (pr.optString("status")) {
-            "ready" -> "\n\nBirleştirmek için Claude'u ara ve \"çözümü birleştir\" de."
+            "ready" -> "\n\nSesli anlatım için Claude'u ara ve \"anlat\" de; kısa geçmek ya da birleştirmek için \"çözümü birleştir\" de."
             "report" -> "\n\n" + pr.optString("report_url")
             else -> ""
         }
@@ -388,8 +400,10 @@ object IdeaInbox {
             "aradın ve telefonu açtı.\n" +
             "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, ${pr.optString("repo").substringAfter('/')} projesindeki " +
             "görevin hazır, iki dakikan var mı?' Başka bir şey söyleme, cevabını bekle.\n" +
-            "2) 'Evet' derse ne yaptığını aşağıdaki özetten en fazla iki kısa, sade cümleyle anlat (teknik terim yok), " +
-            "sonra 'Birleştireyim mi?' diye sor.\n" +
+            "2) 'Evet' derse ne yaptığını aşağıdaki özetten en fazla iki kısa, sade cümleyle söyle, sonra 'Bir dakikalık anlatımı " +
+            "dinlemek ister misin, yoksa kısa mı geçelim?' diye sor. Dinlemek isterse explain_job aracını kullan ve aracın " +
+            "verdiği talimatı izle (anlatım, tek soru, cevabın değerlendirmesi); kısa geç derse explain_job'u short=true " +
+            "ile çağır ve 'Birleştireyim mi?' diye sor.\n" +
             "3) 'Evet' ya da 'birleştir' derse merge_pull_request aracını kullan; araç Emir'e onay soracak, sen ayrıca sorma. " +
             "Sonucu bir cümleyle söyle.\n" +
             "4) 'Hayır', 'sonra' ya da 'bakacağım' derse 'Tamam, GitHub'da duruyor' de ve end_call ile kapat.\n" +
