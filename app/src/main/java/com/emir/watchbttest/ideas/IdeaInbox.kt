@@ -370,10 +370,14 @@ object IdeaInbox {
         }
         val hint = when (pr.optString("status")) {
             "ready" -> "\n\nSesli anlatım için Claude'u ara ve \"anlat\" de; kısa geçmek ya da birleştirmek için \"çözümü birleştir\" de."
-            "report" -> "\n\n" + pr.optString("report_url")
+            "report" -> "\n\nRaporu okumak için dokun."
             else -> ""
         }
-        Notifier.showIdea(app, title, pr.optString("summary") + hint)
+        val path = pr.optString("report_path")
+        Notifier.showIdea(
+            app, title, pr.optString("summary") + hint,
+            if (path.isNotBlank()) com.emir.watchbttest.ReportActivity.intent(app, path, pr.optString("title")) else null
+        )
     }
 
     private fun prPrompt(pr: JSONObject): String =
@@ -385,8 +389,8 @@ object IdeaInbox {
             "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, istediğin ${job.optString("title")} işi bitti, iki dakikan var mı?' " +
             "Başka bir şey söyleme, cevabını bekle.\n" +
             "2) 'Evet' derse sonucu aşağıdaki özetten en fazla iki kısa, sade cümleyle anlat. Ayrıntı sorarsa read_report " +
-            "aracıyla raporu oku ve sorusunu cevapla. Raporun linkinin telefonuna bildirim olarak geldiğini söyle.\n" +
-            "3) 'Sonra' derse 'Tamam, rapor GitHub'da duruyor' de ve end_call ile kapat.\n" +
+            "aracıyla raporu oku ve sorusunu cevapla. Raporun tamamının telefona bildirim olarak geldiğini, dokununca uygulamada açılacağını söyle.\n" +
+            "3) 'Sonra' derse 'Tamam, rapor bildirimde duruyor' de ve end_call ile kapat.\n" +
             "İşin sonucu: ${when (job.optString("status")) {
                 "report" -> "rapor hazırlandı"
                 "nochange" -> "iş yapıldı ama kodda değişiklik gerekmedi ya da yapılamadı; nedenini özetten anlat"

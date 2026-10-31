@@ -83,6 +83,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".ReportActivity"
+            android:exported="false"
+            android:label="Rapor" />
+
+        <activity
             android:name=".UsageActivity"
             android:exported="false"
             android:label="Kullanım" />

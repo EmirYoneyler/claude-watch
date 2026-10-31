@@ -72,7 +72,7 @@ object Notifier {
     }
 
     /** Fikir bildirimi; Huawei Health saate iletir. */
-    fun showIdea(context: Context, title: String, text: String) {
+    fun showIdea(context: Context, title: String, text: String, open: Intent? = null) {
         val n = NotificationCompat.Builder(context, CH_IDEAS)
             .setSmallIcon(android.R.drawable.star_on)
             .setContentTitle(title)
@@ -80,7 +80,10 @@ object Notifier {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setContentIntent(openAppIntent(context))
+            .setContentIntent(
+                if (open == null) openAppIntent(context)
+                else PendingIntent.getActivity(context, ideaId, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            )
             .setAutoCancel(true)
             .build()
         try {

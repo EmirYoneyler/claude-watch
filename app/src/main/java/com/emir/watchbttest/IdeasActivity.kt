@@ -96,7 +96,9 @@ class IdeasActivity : AppCompatActivity() {
         box.addView(text(j.optString("summary"), 14f))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         j.optString("pr_url").takeIf { it.startsWith("http") }?.let { url -> row.addView(smallButton("🔗 PR") { open(url) }) }
-        j.optString("report_url").takeIf { it.startsWith("http") }?.let { url -> row.addView(smallButton("📄 Rapor") { open(url) }) }
+        j.optString("report_path").takeIf { it.isNotBlank() }?.let { path ->
+            row.addView(smallButton("📄 Rapor") { startActivity(ReportActivity.intent(this, path, j.optString("title"))) })
+        }
         if (row.childCount > 0) box.addView(row)
         root.addView(box)
     }
