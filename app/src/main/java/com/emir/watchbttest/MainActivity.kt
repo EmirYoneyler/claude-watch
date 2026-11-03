@@ -121,6 +121,7 @@ class MainActivity : AppCompatActivity() {
         button(root, "⬆️ Güncellemeleri kontrol et (sürüm ${BuildConfig.VERSION_CODE})") { Updater.checkAndInstall(this) }
 
         section(root, "Ses")
+        button(root, "🔇 Telefonun sesi gitti mi? Düzelt") { VoiceSession.fixStuckAudio(this) }
         button(root, "🔊 Sesi değiştir") { VoiceSession.nextVoice() }
         button(root, "⏩ Konuşma hızını değiştir") { VoiceSession.nextRate() }
 

@@ -459,6 +459,27 @@ object VoiceSession {
      * Görüşme bitince ses yönlendirmesini bırakır. Bırakılmazsa telefon "hâlâ görüşmede" sanıp
      * saate/kulaklığa yönlendirilmiş kalır ve telefonun başka hiçbir yerinden ses gelmez.
      */
+    /**
+     * "Ses takıldı" butonu: açık kalmış Claude aramasını kapatır, ses yönlendirmesini bırakır ve
+     * durumu günlüğe yazar (sorunun kaynağını görmek için).
+     */
+    fun fixStuckAudio(context: Context) {
+        if (!::app.isInitialized) app = context.applicationContext
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val modeName = when (am.mode) {
+            AudioManager.MODE_NORMAL -> "normal"; AudioManager.MODE_IN_CALL -> "telefon görüşmesi"
+            AudioManager.MODE_IN_COMMUNICATION -> "internet görüşmesi"; AudioManager.MODE_RINGTONE -> "çalıyor"
+            else -> "kod ${am.mode}"
+        }
+        val dev = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.communicationDevice?.productName?.toString() ?: "yok" else "?"
+        AppLog.log("Ses durumu: mod=$modeName, iletişim cihazı=$dev, Claude araması=${if (FakeCallService.current != null) "açık" else "yok"}, " +
+            "medya sesi=${am.getStreamVolume(AudioManager.STREAM_MUSIC)}/${am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}")
+        stop()
+        FakeCallService.current?.hangUp()
+        releaseAudio()
+        AppLog.log("Ses sıfırlandı. Hâlâ ses yoksa bu satırların ekran görüntüsünü at.")
+    }
+
     fun releaseAudio() {
         if (!::app.isInitialized) return
         try {
