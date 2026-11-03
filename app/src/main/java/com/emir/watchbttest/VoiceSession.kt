@@ -110,7 +110,7 @@ object VoiceSession {
                     GetIdeasTool(), CreateIssueTool(), GetPullRequestsTool(), MergePullRequestTool(),
                     DelegateTaskTool(), ListProjectsTool(), ReadReportTool(), SaveIdeaTool(),
                     RememberTool(), ForgetTool(), CancelTaskTool(), com.emir.watchbttest.tools.CreateRepoTool(),
-                    ExplainJobTool { claude }, OpenFilePartTool(app), MarkReviewAskedTool(),
+                    ExplainJobTool { claude }, com.emir.watchbttest.tools.AnswerJobTool(), OpenFilePartTool(app), MarkReviewAskedTool(),
                     MissedNotificationsTool(app), SearchNotificationsTool(app),
                     ListEventsTool(app), AddEventTool(app), DeleteEventTool(app),
                     EndCallTool { main.post { hangUpAfterTurn = true } }

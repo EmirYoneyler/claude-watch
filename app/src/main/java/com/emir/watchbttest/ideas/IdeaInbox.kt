@@ -333,12 +333,19 @@ object IdeaInbox {
         }
         changed.forEach { r ->
             local[r.optString("id")]?.let { l ->
-                listOf("status", "pr_url", "pr_number", "summary").forEach { k -> if (r.has(k)) l.put(k, r.get(k)) }
+                listOf("status", "pr_url", "pr_number", "summary", "question", "options", "parent_id").forEach { k -> if (r.has(k)) l.put(k, r.get(k)) }
             }
-            notifyPr(r)
+            if (r.optString("status") == "question") {
+                // Takılan iş soru bıraktı: mümkünse ara, olmazsa bildirim gönder
+                local[r.optString("id")]?.let { l ->
+                    l.put("_kind", "pr").put("heard", false)
+                    if (canCallForJob()) main.post { callAbout(l, test = true) } else notifyPr(r)
+                }
+            } else if (r.optString("status") !in setOf("answered", "expired")) notifyPr(r)
         }
         val fresh = remote.filter { it.optString("id") !in local }
         fresh.forEach { it.put("_kind", "pr").put("heard", firstRun); local[it.optString("id")] = it }
+        expireQuestions(local.values)
         prefs.edit().putString(
             "prs", JSONArray(local.values.sortedBy { it.optString("created_at") }.takeLast(MAX_LOCAL)).toString()
         ).apply()
@@ -348,7 +355,7 @@ object IdeaInbox {
         }
         AppLog.log("Çözüm kutusu: ${fresh.size} yeni sonuç.")
         // Emir'in kendi istediği işlerin sonucu için günlük arama sınırı uygulanmaz (sadece gece saatleri)
-        val ready = fresh.lastOrNull()
+        val ready = fresh.lastOrNull { !it.optBoolean("expired") }
         val call = ready != null && canCallForJob()
         // Rapor linki her durumda bildirim olarak gelsin; kod işinde arama yapılıyorsa bildirim gerekmez
         fresh.forEach { if (!(call && it === ready && it.optString("status") != "report")) notifyPr(it) }
@@ -366,22 +373,73 @@ object IdeaInbox {
             "ready" -> "✅ $name: çözüm hazır"
             "report" -> "📄 Rapor hazır: $name"
             "nochange" -> "ℹ️ $name: değişiklik gerekmedi"
+            "question" -> "❓ $name: sana bir sorum var"
             else -> "⚠️ $name: iş tamamlanamadı"
         }
         val hint = when (pr.optString("status")) {
             "ready" -> "\n\nSesli anlatım için Claude'u ara ve \"anlat\" de; kısa geçmek ya da birleştirmek için \"çözümü birleştir\" de."
             "report" -> "\n\nRaporu okumak için dokun."
+            "question" -> "\n\nSesle cevaplamak için Claude'u ara."
             else -> ""
         }
         val path = pr.optString("report_path")
         Notifier.showIdea(
-            app, title, pr.optString("summary") + hint,
+            app, title,
+            (if (pr.optString("status") == "question") questionText(pr) else pr.optString("summary")) + hint,
             if (path.isNotBlank()) com.emir.watchbttest.ReportActivity.intent(app, path, pr.optString("title")) else null
         )
     }
 
-    private fun prPrompt(pr: JSONObject): String =
-        if (pr.optString("status") == "ready") codePrompt(pr) else reportPrompt(pr)
+    private fun prPrompt(pr: JSONObject): String = when (pr.optString("status")) {
+        "ready" -> codePrompt(pr)
+        "question" -> questionPrompt(pr)
+        else -> reportPrompt(pr)
+    }
+
+    /** Cevap gelmeyen soru işi bu kadar saat sonra kendiliğinden kapanır. */
+    const val QUESTION_TTL_HOURS = 6L
+
+    fun questionOptions(job: JSONObject): List<String> =
+        job.optJSONArray("options")?.let { a -> List(a.length()) { a.optString(it) }.filter { it.isNotBlank() }.take(2) }
+            ?: emptyList()
+
+    private fun questionText(job: JSONObject): String {
+        val opts = questionOptions(job)
+        return job.optString("question") + if (opts.isEmpty()) "" else "\nSeçenekler: " + opts.joinToString(" / ")
+    }
+
+    /** Cevabı gelmeyen eski soru işlerini yerelde kapatır; bir daha aranmaz, answer_job de reddeder. */
+    private fun expireQuestions(jobs: Collection<JSONObject>) {
+        val limit = System.currentTimeMillis() - QUESTION_TTL_HOURS * 3_600_000L
+        jobs.filter { it.optString("status") == "question" && !it.optBoolean("expired") && !it.optBoolean("answered") }
+            .forEach {
+                val t = try {
+                    java.time.OffsetDateTime.parse(it.optString("created_at")).toInstant().toEpochMilli()
+                } catch (e: Exception) {
+                    return@forEach
+                }
+                if (t < limit) {
+                    it.put("expired", true)
+                    AppLog.log("Cevapsız soru kapandı: ${it.optString("title")}")
+                }
+            }
+    }
+
+    private fun questionPrompt(job: JSONObject): String {
+        val opts = questionOptions(job)
+        return "[Görev çözücü – bu mesajı Emir yazmadı, sistem notudur] Emir'in devrettiği iş bir kararda takıldı ve " +
+            "tek bir soru bıraktı. Emir'i bu yüzden aradın ve telefonu açtı.\n" +
+            "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, ${job.optString("title").take(60)} işi bir yerde takıldı, kısa bir " +
+            "sorum var, iki dakikan var mı?' Cevabını bekle.\n" +
+            "2) 'Evet' derse soruyu sade bir cümleyle sor" + (if (opts.isEmpty()) "" else ", seçenekleri de söyle") +
+            " ve cevabını bekle.\n" +
+            "3) Cevabı alınca answer_job aracını çağır (job_id=${job.optString("id")}, answer=Emir'in cevabı, kısa ve net); " +
+            "araç Emir'e onay soracak, sen ayrıca sorma. İş kaldığı yerden devam edecek, bitince yine ararsın. Emir 'bilmiyorum' " +
+            "ya da 'vazgeç' derse answer_job'u çağırma, 'Tamam, iş bekliyor' de.\n" +
+            "4) 'Sonra' derse 'Tamam, soru bildirimde duruyor' de ve end_call ile kapat.\n" +
+            "Bilgiler (okuma): job_id=${job.optString("id")}, istek=${job.optString("task").take(400)}\n" +
+            "SORU: ${job.optString("question")}" + (if (opts.isEmpty()) "" else "\nSEÇENEKLER: ${opts.joinToString(" | ")}")
+    }
 
     private fun reportPrompt(job: JSONObject): String =
         "[Asistan – bu mesajı Emir yazmadı, sistem notudur] Emir'in daha önce istediği iş bitti, bu yüzden onu aradın " +

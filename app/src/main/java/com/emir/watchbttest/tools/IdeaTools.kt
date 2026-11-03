@@ -133,9 +133,13 @@ class CreateIssueTool : AssistantTool {
 
 
 /** idea-scout'taki "Claude gorevi" iş akışını başlatır: Claude Code bulutta işi yapar, bitince telefon arar. */
-internal fun startJob(task: String, repo: String = "", issue: Int? = null, title: String = ""): Boolean = try {
+internal fun startJob(
+    task: String, repo: String = "", issue: Int? = null, title: String = "",
+    parentId: String = "", answer: String = ""
+): Boolean = try {
     val inputs = JSONObject().put("task", task.take(4000)).put("repo", repo)
         .put("issue", issue?.toString() ?: "").put("title", title.take(70))
+        .put("parent_id", parentId).put("answer", answer.take(1000))
     val body = JSONObject().put("ref", "main").put("inputs", inputs)
     val res = GitHub.request("POST", "/repos/${Config.SCOUT_REPO}/actions/workflows/agent.yml/dispatches", body.toString())
     AppLog.log(
@@ -180,6 +184,47 @@ class DelegateTaskTool : AssistantTool {
         val ok = startJob(input.optString("task"), repo, issue, input.optString("title"))
         return if (ok) "İş başlatıldı. Emir'e bitince arayacağını söyle (genelde 5-30 dakika)."
         else "İş başlatılamadı; GitHub ayarlarında bir eksik var (token izinleri ya da secret'lar). Emir'e kısaca söyle."
+    }
+}
+
+/** Takılıp soru bırakan işe Emir'in sesli cevabını bağlayıp devam işi başlatır. */
+class AnswerJobTool : AssistantTool {
+    override val name = "answer_job"
+    override val description =
+        "Bir kararda takılıp soru bırakan arka plan işine (durum=question) Emir'in cevabını iletir; iş kaldığı yerden " +
+            "devam eder. Sadece Emir soruyu duyup cevap verdiyse çağır; cevabı kısa ve net yaz."
+    override val inputSchema = objectSchema(
+        "job_id" to stringProp("Soru bekleyen işin kimliği (ör. job-123); boşsa en son soru"),
+        "answer" to stringProp("Emir'in cevabı"),
+        required = listOf("answer")
+    )
+    override val needsConfirmation = true
+
+    override fun confirmationQuestion(input: JSONObject): String =
+        "Cevabın: ${input.optString("answer").take(120)}. İşi bu cevapla devam ettiriyorum, onaylıyor musun?"
+
+    override fun run(input: JSONObject): String {
+        val answer = input.optString("answer").trim()
+        if (answer.isEmpty()) return "Cevap boş; Emir'e sorusunun cevabını yeniden sor."
+        IdeaInbox.refreshJobsNow()
+        val id = input.optString("job_id").trim()
+        val job = IdeaInbox.prs().lastOrNull { it.optString("status") == "question" && (id.isEmpty() || it.optString("id") == id) }
+            ?: return "Cevap bekleyen bir soru bulunamadı."
+        if (job.optBoolean("answered")) return "Bu soruya zaten cevap verilmiş, devam işi başlatıldı."
+        if (job.optBoolean("expired")) {
+            return "Bu sorunun süresi doldu (${IdeaInbox.QUESTION_TTL_HOURS} saat), iş kapandı. Emir isterse işi delegate_task ile yeniden başlat."
+        }
+        if (job.optString("parent_id").isNotBlank()) {
+            // İş başına en fazla bir soru: devam işi tekrar soru bıraktıysa yeni zincir açılmaz.
+            return "Bu iş zaten bir kez soru sordu; ikinci soru için devam işi açılmaz. Emir isterse işi yeni ayrıntılarla delegate_task ile yeniden başlat."
+        }
+        val ok = startJob(
+            job.optString("task"), job.optString("repo"), job.optInt("issue").takeIf { it > 0 },
+            job.optString("title"), parentId = job.optString("id"), answer = answer
+        )
+        if (!ok) return "Devam işi başlatılamadı; GitHub ayarlarında bir eksik var. Emir'e kısaca söyle."
+        IdeaInbox.updatePr(job.optString("id")) { it.put("answered", true) }
+        return "Cevap iletildi, iş kaldığı yerden devam ediyor. Emir'e bitince tekrar arayacağını söyle."
     }
 }
 
@@ -250,7 +295,9 @@ class GetPullRequestsTool : AssistantTool {
             "- job_id=${it.optString("id")} ${it.optString("created_at").take(16)} '${it.optString("title")}' " +
                 "repo=${it.optString("repo").ifBlank { "-" }} pr_number=${it.optInt("pr_number")} " +
                 "durum=${it.optString("status")}${if (it.optBoolean("merged")) " (birleştirildi)" else ""}: " +
-                it.optString("summary")
+                (if (it.optString("status") == "question") "SORU: ${it.optString("question")}" +
+                    (if (it.optBoolean("expired")) " (süresi doldu)" else if (it.optBoolean("answered")) " (cevaplandı)" else "")
+                else it.optString("summary"))
         }
     }
 }
