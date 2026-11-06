@@ -46,7 +46,7 @@ class ToolRegistry(private val tools: List<AssistantTool>, private val webSearch
     /** API isteğindeki "tools" alanı: bizim araçlar + Anthropic'in internet araması. */
     fun definitions(): JSONArray {
         val arr = JSONArray()
-        if (webSearchMaxUses > 0) {
+        if (webSearchMaxUses > 0 && !com.emir.watchbttest.Usage.webSearchLimitReached()) {
             arr.put(
                 JSONObject()
                     .put("type", "web_search_20250305")
@@ -57,6 +57,8 @@ class ToolRegistry(private val tools: List<AssistantTool>, private val webSearch
                         "user_location", JSONObject()
                             .put("type", "approximate")
                             .put("country", "TR")
+                            .put("city", "Istanbul")
+                            .put("region", "Istanbul")
                             .put("timezone", "Europe/Istanbul")
                     )
             )

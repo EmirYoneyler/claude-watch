@@ -112,6 +112,15 @@ object Usage {
         return d
     }
 
+    /** Bugünkü internet araması sayısı (biten görüşmeler + açık görüşme). */
+    @Synchronized
+    fun webSearchesToday(): Long {
+        val past = if (::prefs.isInitialized) total { isToday(it) }.webSearches else 0L
+        return past + (if (sessionStart != 0L) current.webSearches else 0L)
+    }
+
+    fun webSearchLimitReached() = webSearchesToday() >= Config.WEB_SEARCH_MAX_PER_DAY
+
     fun isToday(t: Long) = dayFmt.format(Date(t)) == dayFmt.format(Date())
     fun isThisMonth(t: Long) = dayFmt.format(Date(t)).take(7) == dayFmt.format(Date()).take(7)
 
