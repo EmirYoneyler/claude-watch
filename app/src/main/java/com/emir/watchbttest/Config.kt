@@ -26,7 +26,9 @@ object Config {
     /** Hafızada tutulacak son soru-cevap sayısı (maliyeti düşük tutar). */
     const val HISTORY_TURNS = 10
     /** Bir soruda en fazla kaç internet araması yapılsın. */
-    const val WEB_SEARCH_MAX_USES = 1
+    const val WEB_SEARCH_MAX_USES = 2
+    /** Günde en fazla kaç internet araması yapılsın (her arama ayrıca ücretlidir); dolunca arama aracı kapanır. */
+    const val WEB_SEARCH_MAX_PER_DAY = 30
 
     // ---- Fikir Avcısı (idea-scout reposu) ----
     /** Fikirlerin yazıldığı GitHub reposu (GitHub Actions burada çalışır). */

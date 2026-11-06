@@ -33,6 +33,11 @@ class UsageActivity : AppCompatActivity() {
         row.addView(stat("Bugün", Usage.cents(today.cost()), "${kTok(today.tokens)} token"), weight())
         row.addView(stat("Bu ay", Usage.cents(month.cost()), "${kTok(month.tokens)} token"), weight())
         root.addView(row)
+        root.addView(text(
+            "İnternet araması: bugün ${today.webSearches}/${Config.WEB_SEARCH_MAX_PER_DAY} (~${Usage.cents(today.webSearches * Config.PRICE_WEB_SEARCH)}), " +
+                "bu ay ${month.webSearches} (~${Usage.cents(month.webSearches * Config.PRICE_WEB_SEARCH)}). Arama başına ayrı ücretlenir; günlük sınır dolunca arama kapanır.",
+            13f
+        ).apply { setPadding(0, dp(8), 0, dp(4)) })
 
         val cacheShare = if (month.input + month.cacheRead + month.cacheWrite > 0)
             100 * month.cacheRead / (month.input + month.cacheRead + month.cacheWrite) else 0
@@ -51,7 +56,7 @@ class UsageActivity : AppCompatActivity() {
             root.addView(bar((d.cost() / max).toFloat(), Usage.cents(d.cost())))
             root.addView(text(
                 "${kTok(d.tokens)} token · giriş ${kTok(d.input)} · önbellek ${kTok(d.cacheRead)} okuma / ${kTok(d.cacheWrite)} yazma · " +
-                    "çıkış ${kTok(d.output)} · ${d.requests} istek" + (if (d.webSearches > 0) " · ${d.webSearches} arama" else ""),
+                    "çıkış ${kTok(d.output)} · ${d.requests} istek" + (if (d.webSearches > 0) " · ${d.webSearches} arama (${Usage.cents(d.webSearches * Config.PRICE_WEB_SEARCH)})" else ""),
                 11f, dim = true
             ).apply { setPadding(0, 0, 0, dp(10)) })
         }

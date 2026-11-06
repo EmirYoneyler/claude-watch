@@ -19,7 +19,7 @@ import kotlin.concurrent.thread
  */
 object TextChat {
 
-    class Line(val fromUser: Boolean, val text: String)
+    class Line(val fromUser: Boolean, val text: String, val sources: List<Pair<String, String>> = emptyList())
 
     val lines = ArrayList<Line>()
 
@@ -86,8 +86,8 @@ object TextChat {
 
     // ---------- iç işler ----------
 
-    private fun add(fromUser: Boolean, text: String) {
-        lines.add(Line(fromUser, text))
+    private fun add(fromUser: Boolean, text: String, sources: List<Pair<String, String>> = emptyList()) {
+        lines.add(Line(fromUser, text, sources))
         onChange?.invoke()
         main.removeCallbacks(idleEnd)
         main.postDelayed(idleEnd, IDLE_MS)
@@ -120,9 +120,11 @@ object TextChat {
         val myTurn = ++turn
         val msgs = JSONArray(history)
         val answer = StringBuilder()
+        val sources = ArrayList<Pair<String, String>>()
 
         val listener = object : ClaudeClient.Listener {
             override fun onSentence(text: String) { answer.append(text).append(' ') }
+            override fun onSources(found: List<Pair<String, String>>) { sources.addAll(found) }
             override fun onToolStart(name: String) {}
             override fun onRetryWait(seconds: Int) {}
 
@@ -149,11 +151,11 @@ object TextChat {
             } catch (e: Exception) {
                 e
             }
-            main.post { finish(error, answer.toString(), actions) }
+            main.post { finish(error, answer.toString(), actions, sources) }
         }
     }
 
-    private fun finish(error: Exception?, raw: String, actions: List<String>) {
+    private fun finish(error: Exception?, raw: String, actions: List<String>, sources: List<Pair<String, String>>) {
         busy = false
         if (error != null) AppLog.log("Claude hatası (yazılı): ${error.message}")
         val reply = raw.replace(Regex("\\[İşlem kaydı:[^\\]]*\\]?"), "").trim()
@@ -163,7 +165,7 @@ object TextChat {
         } else {
             val note = if (actions.isEmpty()) "" else "\n[İşlem kaydı: ${actions.joinToString(" | ")}]"
             history.add(JSONObject().put("role", "assistant").put("content", reply + note))
-            add(false, reply)
+            add(false, reply, sources.distinctBy { it.second }.take(5))
         }
     }
 }

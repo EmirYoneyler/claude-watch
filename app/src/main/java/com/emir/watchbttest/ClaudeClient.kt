@@ -30,6 +30,9 @@ class ClaudeClient(
         /** Sunucu yoğun; bu kadar saniye beklenip tekrar denenecek. */
         fun onRetryWait(seconds: Int)
 
+        /** Cevabın dayandığı internet kaynakları (başlık, adres). Sese gitmez; yazılı ekranda gösterilir. */
+        fun onSources(sources: List<Pair<String, String>>) {}
+
         /** Onay gerektiren işlem: kullanıcıya sor, cevabı döndür (bekletir). */
         fun confirm(question: String): Boolean
     }
@@ -162,7 +165,11 @@ class ClaudeClient(
 
             val blocks = sortedMapOf<Int, JSONObject>()
             val jsonParts = mutableMapOf<Int, StringBuilder>()
-            val splitter = SentenceSplitter { listener.onSentence(it) }
+            val splitter = SentenceSplitter { s ->
+                // Sese yalnızca düz metin gider: adresleri ayıkla
+                val clean = URL_RE.replace(s, "").replace(Regex("\\s+"), " ").trim()
+                if (clean.isNotEmpty()) listener.onSentence(clean)
+            }
             var stopReason = "end_turn"
             var usageIn: JSONObject? = null
             var usageOut: JSONObject? = null
@@ -241,6 +248,7 @@ class ClaudeClient(
             }
             splitter.flush()
             recordUsage(usageIn, usageOut)
+            collectSources(blocks.values)?.let { listener.onSources(it) }
 
             // Boş metin blokları geri gönderilince API hata verir; ayıkla
             val content = blocks.values.filter {
@@ -250,6 +258,30 @@ class ClaudeClient(
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** web_search_tool_result sonuçlarından ve metin alıntılarından (citation) kaynakları toplar. */
+    private fun collectSources(blocks: Collection<JSONObject>): List<Pair<String, String>>? {
+        val out = LinkedHashMap<String, String>()
+        for (b in blocks) {
+            when (b.optString("type")) {
+                "web_search_tool_result" -> b.optJSONArray("content")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val r = arr.optJSONObject(i) ?: continue
+                        val url = r.optString("url")
+                        if (url.startsWith("http")) out.putIfAbsent(url, r.optString("title").ifBlank { url })
+                    }
+                }
+                "text" -> b.optJSONArray("citations")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val c = arr.optJSONObject(i) ?: continue
+                        val url = c.optString("url")
+                        if (url.startsWith("http")) out[url] = c.optString("title").ifBlank { url }
+                    }
+                }
+            }
+        }
+        return out.entries.map { it.value to it.key }.takeIf { it.isNotEmpty() }
     }
 
     /** Araçsız, akışsız tek seferlik istek (görüşme özeti gibi arka plan işleri için). */
@@ -341,6 +373,7 @@ class ClaudeClient(
         private const val MAX_STEPS = 6
         private const val MAX_ATTEMPTS = 3
         private const val ACTION_NOTE_MAX = 1500
+        private val URL_RE = Regex("https?://\\S+|www\\.\\S+")
 
         private const val SYSTEM_PROMPT =
             "Sen Claude'sun. Kullanıcı Emir seninle akıllı saatinden sesli konuşuyor; cevabın sesli okunacak. " +
@@ -358,8 +391,11 @@ class ClaudeClient(
                 "Not varsa işlem yapılmıştır; tekrar yapma ve 'yapmamıştım' deme. Bu notları asla kendin yazma ve sesli okuma. " +
                 "UV derken 'şu anki' değerle 'günün en yüksek' değerini karıştırma, hangisini söylediğini belirt. " +
                 "Bir önceki cevabınla çelişirsen sebebini uydurma; sadece doğru değeri ve hangi veriye dayandığını söyle. " +
-                "web_search'ü yalnızca gerçekten güncel bilgi gerektiğinde kullan (son dakika haberleri, maç skorları, " +
-                "döviz ve borsa fiyatları); sonucu bir iki cümlede özetle, kaynak adı okuma. " +
+                "İNTERNET ARAMASI: web_search'ü yalnızca güncel ve değişken bilgi gerektiğinde kullan (döviz ve borsa, maç skoru, " +
+                "nöbetçi eczane, son dakika haberi, vizyon tarihi); her arama ücretli ve yavaş, gereksiz arama yapma. " +
+                "Aramadan sonra cevabı en fazla 2 kısa cümleyle ver ve sonuna kaynak sitenin sadece adını söyle (ör. 'Kaynak: NTV'). " +
+                "Link, adres ya da uzun URL'yi asla yazma veya okuma. " +
+                "5 dakikadan uzun sürecek derin araştırmayı kendin aramayla yapma, delegate_task ile devret. " +
                 "TAKVİM: 'bugün neyim var', 'yarın ne var', 'salı dersim var mı' gibi sorularda list_events kullan (tarihi bugünün tarihine göre kendin hesapla); " +
                 "ders, toplantı gibi tekrar eden programı remember ile hafızaya yazma, takvimden oku. " +
                 "Etkinlik eklemek için add_event kullan: saati 'yarın öğleden sonra' gibi ifadelerden kendin çöz, ama eksikse sor. " +

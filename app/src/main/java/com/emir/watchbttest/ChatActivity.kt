@@ -123,7 +123,18 @@ class ChatActivity : AppCompatActivity() {
         list.removeAllViews()
         TextChat.lines.forEach { line ->
             list.addView(TextView(this).apply {
-                text = (if (line.fromUser) "Sen: " else "Claude: ") + line.text
+                val sb = android.text.SpannableStringBuilder((if (line.fromUser) "Sen: " else "Claude: ") + line.text)
+                if (line.sources.isNotEmpty()) {
+                    sb.append("\n\nKaynaklar:")
+                    line.sources.forEach { (title, url) ->
+                        sb.append("\n• ")
+                        val start = sb.length
+                        sb.append(title.take(60))
+                        sb.setSpan(android.text.style.URLSpan(url), start, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                }
+                text = sb
                 textSize = 15f
                 setTextIsSelectable(true)
                 if (line.fromUser) setTypeface(typeface, Typeface.BOLD)
