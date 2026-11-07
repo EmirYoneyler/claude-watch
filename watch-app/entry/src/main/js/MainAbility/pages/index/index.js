@@ -1,5 +1,5 @@
 import app from '@system.app';
-import { P2pClient, Message, Builder } from '../../common/wearengine.js';
+import { P2pClient, Message, Builder } from '../wearenginesdk/wearengine.js';
 
 // Telefon uygulamasının paket adı
 var PHONE_PKG = 'com.emir.watchbttest';

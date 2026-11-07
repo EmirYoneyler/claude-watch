@@ -1,8 +1,10 @@
 # ClaudeWatch (saat uygulaması)
 
-Huawei Watch GT 3 Pro (Lite Wearable, JS) için konuşma ekranı. Telefondaki Claude Watch uygulaması
-Wear Engine ile bu uygulamaya mesaj gönderir; saat konuşmayı sayfa sayfa gösterir.
+Huawei Lite Wearable (Watch GT serisi) için konuşma ekranı. Telefondaki Claude Watch uygulaması Wear Engine ile
+mesaj gönderir, saat konuşmayı sayfa sayfa gösterir.
 
-Kurulum: DevEco Studio'da **Lite Wearable** (JS, Empty Ability) projesi oluştur, paket adı `com.emir.claudewatch`.
-Bu klasördeki `index.js`, `index.hml`, `index.css` dosyalarını `entry/src/main/js/MainAbility/pages/index/` içine,
-`common/` klasörünü `entry/src/main/js/MainAbility/common/` içine kopyala.
+Bu klasör hazır bir **DevEco Studio** projesidir (yeni DevEco, FA modeli, `liteWearable`).
+DevEco'da **File → Open** ile bu `watch-app` klasörünü aç. Paket adı: `com.emir.claudewatch`.
+
+Temel: [sportwatch-wear-engine-lite-wearable-to-mobile](https://github.com/Explore-In-HMOS-Wearable/sportwatch-wear-engine-lite-wearable-to-mobile) (MIT)
+ve Huawei Wear Engine lite wearable SDK (`pages/wearenginesdk/wearengine.js`).
