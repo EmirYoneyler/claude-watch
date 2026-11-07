@@ -243,6 +243,8 @@ object IdeaInbox {
             val c = FakeCallService.current
             if (c != null && !VoiceSession.active) {
                 c.missed()
+                // Geri döndüğünde neden aradığını hatırlasın (uygulama yeniden başlasa da kalsın)
+                prefs.edit().putString("missed_idea", idea.toString()).putLong("missed_at", System.currentTimeMillis()).apply()
                 notify(idea)
                 AppLog.log("Fikir araması cevapsız kaldı; bildirim gönderildi.")
             }
@@ -251,17 +253,42 @@ object IdeaInbox {
 
     /** Sohbet başlarken çağrılır: anlatılacak bir fikir varsa onu verir ve kuyruktan çıkarır. */
     fun takePitch(): JSONObject? {
-        val p = pendingPitch ?: return null
+        val p = pendingPitch ?: missedPitch() ?: return null
         pendingPitch = null
+        prefs.edit().remove("missed_idea").remove("missed_at").apply()
         if (System.currentTimeMillis() - p.second > 2 * 3_600_000L) return null
         if (p.first.optString("_kind") == "pr") updatePr(p.first.optString("id")) { it.put("heard", true) }
         else update(p.first.optString("id")) { it.put("status", "heard") }
         return p.first
     }
 
+    /** Son 6 saatte açılmayan arama: Emir geri döndüğünde onu anlat. */
+    private fun missedPitch(): Pair<JSONObject, Long>? {
+        val at = prefs.getLong("missed_at", 0L)
+        val raw = prefs.getString("missed_idea", null) ?: return null
+        if (System.currentTimeMillis() - at > 6 * 3_600_000L) return null
+        return try { JSONObject(raw).put("_missed", true) to System.currentTimeMillis() } catch (e: Exception) { null }
+    }
+
+    /** Hafıza için: bugünkü son cevapsız aramanın konusu (Claude "neden aradın" sorusuna cevap verebilsin). */
+    fun lastMissedNote(): String? {
+        val at = prefs.getLong("missed_at", 0L)
+        val raw = prefs.getString("missed_idea", null) ?: return null
+        if (System.currentTimeMillis() - at > 24 * 3_600_000L) return null
+        val i = try { JSONObject(raw) } catch (e: Exception) { return null }
+        val t = SimpleDateFormat("HH:mm", Locale("tr", "TR")).format(Date(at))
+        return "$t'de Emir'i şu konu için aradın ama açmadı: '${i.optString("title")}'" +
+            (if (i.optString("_kind") == "pr") " (biten arka plan işi)" else " (Fikir Avcısı fikri, puan ${i.optDouble("score")})")
+    }
+
     /** Claude'a verilen gizli açılış mesajı: fikri kendi ağzından anlatsın. */
-    fun pitchPrompt(idea: JSONObject): String =
-        if (idea.optString("_kind") == "pr") prPrompt(idea) else ideaPrompt(idea)
+    fun pitchPrompt(idea: JSONObject): String {
+        val base = if (idea.optString("_kind") == "pr") prPrompt(idea) else ideaPrompt(idea)
+        return if (idea.optBoolean("_missed"))
+            "[Not: Emir'i bunun için daha önce aradın, açamadı; şimdi o geri döndü. Önce 'Seni az önce şu yüzden aramıştım' " +
+                "diye kısaca söyle, sonra devam et.] " + base
+        else base
+    }
 
     private fun ideaPrompt(idea: JSONObject): String =
         if (idea.optString("kind") == "brainstorm") brainstormPrompt(idea) else pitchIdeaPrompt(idea)

@@ -140,6 +140,7 @@ object Memory {
                     "sorduktan sonra mark_review_asked aracını çağır. ")
             }
         }
+        IdeaInbox.lastMissedNote()?.let { sb.append("Cevapsız arama: ").append(it).append(". ") }
         if (sb.isEmpty()) return ""
         return "HAFIZA (Emir sorarsa ya da konu açılırsa kullan; kendiliğinden sayıp dökme): $sb"
     }
