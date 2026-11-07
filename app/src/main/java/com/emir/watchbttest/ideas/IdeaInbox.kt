@@ -209,6 +209,10 @@ object IdeaInbox {
 
     private fun notify(idea: JSONObject) {
         if (idea.optString("_kind") == "pr") return notifyPr(idea)
+        if (idea.optString("_kind") == "callback") {
+            Notifier.showIdea(app, "📞 Claude seni aradı", "İstediğin geri arama: ${idea.optString("title")}. Uygulamadan 'beni ara' diyebilirsin.")
+            return
+        }
         val score = idea.optDouble("score").toInt()
         Notifier.showIdea(
             app,
@@ -278,12 +282,21 @@ object IdeaInbox {
         val i = try { JSONObject(raw) } catch (e: Exception) { return null }
         val t = SimpleDateFormat("HH:mm", Locale("tr", "TR")).format(Date(at))
         return "$t'de Emir'i şu konu için aradın ama açmadı: '${i.optString("title")}'" +
-            (if (i.optString("_kind") == "pr") " (biten arka plan işi)" else " (Fikir Avcısı fikri, puan ${i.optDouble("score")})")
+            when (i.optString("_kind")) {
+                "pr" -> " (biten arka plan işi)"
+                "callback" -> " (Emir'in istediği geri arama)"
+                else -> " (Fikir Avcısı fikri, puan ${i.optDouble("score")})"
+            }
     }
 
     /** Claude'a verilen gizli açılış mesajı: fikri kendi ağzından anlatsın. */
     fun pitchPrompt(idea: JSONObject): String {
-        val base = if (idea.optString("_kind") == "pr") prPrompt(idea) else ideaPrompt(idea)
+        val base = when (idea.optString("_kind")) {
+            "pr" -> prPrompt(idea)
+            "callback" -> "[Asistan: Emir senden onu bu saatte aramanı istemişti. Konu: '${idea.optString("title")}'. " +
+                "Kısaca 'İstediğin gibi aradım' de, konuyu bir cümleyle hatırlat ve ne yapmak istediğini sor.]"
+            else -> ideaPrompt(idea)
+        }
         return if (idea.optBoolean("_missed"))
             "[Not: Emir'i bunun için daha önce aradın, açamadı; şimdi o geri döndü. Önce 'Seni az önce şu yüzden aramıştım' " +
                 "diye kısaca söyle, sonra devam et.] " + base

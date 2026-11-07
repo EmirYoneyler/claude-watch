@@ -394,6 +394,10 @@ class ClaudeClient(
                 "İNTERNET ARAMASI: web_search'ü yalnızca güncel ve değişken bilgi gerektiğinde kullan (döviz ve borsa, maç skoru, " +
                 "nöbetçi eczane, son dakika haberi, vizyon tarihi); her arama ücretli ve yavaş, gereksiz arama yapma. " +
                 "Aramadan sonra cevabı en fazla 2 kısa cümleyle ver ve sonuna kaynak sitenin sadece adını söyle (ör. 'Kaynak: NTV'). " +
+                "KAYNAK KURALI: 'Kaynak: ...' demeyi SADECE bu soruda gerçekten web_search yaptıysan ve bilgi o sonuçtan geldiyse yap. " +
+                "Aramadan cevap verdiysen asla kaynak adı söyleme (Vikipedi, İBB vb. uydurma). Tarih, yaş, sayı, yer gibi kesin bilgi " +
+                "sorulduğunda ve emin değilsen önce web_search yap; yine de bulamazsan 'tahminen' de. " +
+                "GERİ ARAMA: 'X dakika sonra beni ara' denirse schedule_call kullan; bunu yapabilirsin, 'arayamam' deme ve zamanlayıcı önerme. " +
                 "Link, adres ya da uzun URL'yi asla yazma veya okuma. " +
                 "5 dakikadan uzun sürecek derin araştırmayı kendin aramayla yapma, delegate_task ile devret. " +
                 "TAKVİM: 'bugün neyim var', 'yarın ne var', 'salı dersim var mı' gibi sorularda list_events kullan (tarihi bugünün tarihine göre kendin hesapla); " +

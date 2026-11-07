@@ -79,6 +79,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".tools.CallbackReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".CalendarReminderReceiver"
             android:exported="false" />
 
