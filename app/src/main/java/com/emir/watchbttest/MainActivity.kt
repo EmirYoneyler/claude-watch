@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(buildUi())
         requestRuntimePermissions()
         AssistantService.start(this)
+        DreamWorker.schedule(this)
         if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) Updater.checkAndInstall(this)
     }
 
@@ -113,6 +114,19 @@ class MainActivity : AppCompatActivity() {
             if (last == null) AppLog.log("Henüz fikir yok. Önce kutuyu kontrol et.")
             else IdeaInbox.callAbout(last, test = true)
         }
+
+        section(root, "Gece hafıza turu (rüya)")
+        button(root, "🌙 Şimdi rüya gör (elle dene)") {
+            AppLog.log("Rüya başlıyor...")
+            kotlin.concurrent.thread(name = "dream-manual") {
+                try {
+                    AppLog.log("Rüya: " + Dream.run(applicationContext, VoiceSession.client(applicationContext)).message)
+                } catch (e: Exception) {
+                    AppLog.log("Rüya başarısız: ${e.message}")
+                }
+            }
+        }
+        button(root, "↩️ Son rüya değişikliklerini geri al") { AppLog.log("Geri alınan işlem: ${Dream.undoLast()}") }
 
         section(root, "Bildirimler (ne kaçırdım?)")
         button(root, "🔔 Bildirim erişimini aç (WhatsApp)") { openNotificationAccess() }

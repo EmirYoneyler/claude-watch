@@ -63,12 +63,39 @@ object Usage {
     /** ClaudeClient her istekten sonra çağırır (arka plan iş parçacığı). */
     @Synchronized
     fun record(d: Delta) {
+        if (Thread.currentThread() === dreamThread) {
+            // Gece "rüya" turunun istekleri görüşmelere karışmasın, ayrı satıra yazılsın
+            dream.add(d)
+            return
+        }
         if (sessionStart == 0L) {
             // Görüşme dışı istek (ör. görüşme özeti): son görüşmenin kaydına ekle
             addToLast(d)
             return
         }
         current.add(d)
+    }
+
+    // ---- Gece "rüya" turu: ayrı satır ----
+    private val dream = Delta()
+    @Volatile private var dreamThread: Thread? = null
+
+    /** Çağıran iş parçacığının ClaudeClient isteklerini "rüya" kaydına yazar. */
+    @Synchronized
+    fun beginDream() {
+        dream.input = 0; dream.cacheWrite = 0; dream.cacheRead = 0
+        dream.output = 0; dream.webSearches = 0; dream.requests = 0
+        dreamThread = Thread.currentThread()
+    }
+
+    @Synchronized
+    fun endDream() {
+        dreamThread = null
+        if (!::prefs.isInitialized || dream.requests == 0L) return
+        val now = System.currentTimeMillis()
+        val entry = dream.toJson().put("t", now).put("end", now).put("label", "🌙 Rüya (gece hafıza turu)").put("dream", true)
+        save((sessions() + entry).takeLast(MAX_SESSIONS))
+        AppLog.log("Rüya kullanımı: ${dream.tokens} token, ~${cents(dream.cost())}")
     }
 
     @Synchronized
@@ -92,11 +119,13 @@ object Usage {
     private fun addToLast(d: Delta) {
         if (!::prefs.isInitialized) return
         val list = sessions().toMutableList()
-        val last = list.lastOrNull() ?: return
+        val idx = list.indexOfLast { !it.optBoolean("dream") }
+        if (idx < 0) return
+        val last = list[idx]
         val merged = Delta.from(last).apply { add(d) }
         val obj = merged.toJson().put("t", last.optLong("t")).put("end", last.optLong("end"))
             .put("label", last.optString("label"))
-        list[list.lastIndex] = obj
+        list[idx] = obj
         save(list)
     }
 

@@ -27,6 +27,7 @@ object Memory {
     fun init(context: Context) {
         if (ready) return
         prefs = context.applicationContext.getSharedPreferences("claude_memory", Context.MODE_PRIVATE)
+        Dream.init(context)
     }
 
     // ---------- Kalıcı bilgiler ----------
@@ -37,6 +38,7 @@ object Memory {
         val f = fact.trim()
         if (f.isEmpty() || facts().any { it.equals(f, ignoreCase = true) }) return@synchronized
         save("facts", (facts() + f).takeLast(MAX_FACTS))
+        setMeta(f, System.currentTimeMillis(), System.currentTimeMillis())
     }
 
     /** İçinde [text] geçen bilgileri siler; silinen sayısını döndürür. */
@@ -80,7 +82,7 @@ object Memory {
     private fun notes(): List<String> = list("notes")
 
     /** Görüşme bittikten sonra arka planda özet çıkarır (ucuz modelle). */
-    fun summarizeAsync(history: List<JSONObject>, claude: ClaudeClient) {
+    fun summarizeAsync(history: List<JSONObject>, claude: ClaudeClient, source: String = "sesli") {
         if (!ready || history.size < 2) return
         val transcript = history.joinToString("\n") {
             val who = if (it.optString("role") == "user") "Emir" else "Claude"
@@ -88,6 +90,7 @@ object Memory {
                 .replace(Regex("\\[(Fikir Avcısı|Görev çözücü|Asistan)[^\\]]*\\][\\s\\S]*"), "(sistem: arama nedeni notu)")
             "$who: ${text.take(800)}"
         }.take(8000)
+        Dream.logTranscript(source, transcript) // gece turu için günün dökümü (filesDir)
         thread(name = "memory-summary") {
             try {
                 val sum = claude.complete(
@@ -141,9 +144,62 @@ object Memory {
             }
         }
         IdeaInbox.lastMissedNote()?.let { sb.append("Cevapsız arama: ").append(it).append(". ") }
+        Dream.takeMorningNote()?.let {
+            sb.append("SABAH ONAYI (görüşmenin başında, selamdan sonra bir kez söyle): gece hafızayı gözden geçirdin. ")
+                .append("Kısaca 'Dün şunları öğrendim: ...' diye aktar ve 'doğru mu?' diye sor. Maddeler: ").append(it)
+                .append(" Emir bir maddeye 'yanlış' derse remember / forget araçlarıyla düzelt; gece yapılan değişikliklerin hepsini geri almak isterse undo_dream aracını çağır. ")
+        }
         if (sb.isEmpty()) return ""
         return "HAFIZA (Emir sorarsa ya da konu açılırsa kullan; kendiliğinden sayıp dökme): $sb"
     }
+
+    // ---------- Gece turu (Dream.kt) için erişim ----------
+
+    /** Bilgi + oluşturulma/son kullanım tarihi (ms). Tarihi olmayan eski kayıtlar şimdiye göre damgalanır. */
+    class Entry(val text: String, val created: Long, val lastUsed: Long)
+
+    @Synchronized
+    fun factEntries(): List<Entry> {
+        val meta = meta()
+        val now = System.currentTimeMillis()
+        var changed = false
+        val out = facts().map { f ->
+            val m = meta.optJSONObject(f)
+            if (m == null) { meta.put(f, JSONObject().put("c", now).put("u", now)); changed = true }
+            Entry(f, m?.optLong("c", now) ?: now, m?.optLong("u", now) ?: now)
+        }
+        if (changed) prefs.edit().putString("fact_meta", meta.toString()).apply()
+        return out
+    }
+
+    @Synchronized fun noteList(): List<String> = notes()
+
+    /** Gece turunun ya da geri almanın sonucu: listeleri toptan yazar (silinen bilgilerin tarihleri de temizlenir). */
+    @Synchronized
+    fun replaceAll(newFacts: List<String>, newNotes: List<String>) {
+        save("facts", newFacts)
+        save("notes", newNotes)
+        val meta = meta()
+        val drop = meta.keys().asSequence().filter { it !in newFacts }.toList()
+        drop.forEach { meta.remove(it) }
+        prefs.edit().putString("fact_meta", meta.toString()).apply()
+    }
+
+    @Synchronized
+    fun setMeta(fact: String, created: Long, lastUsed: Long) {
+        if (!ready) return
+        val meta = meta()
+        meta.put(fact, JSONObject().put("c", created).put("u", lastUsed))
+        prefs.edit().putString("fact_meta", meta.toString()).apply()
+    }
+
+    @Synchronized
+    fun touch(fact: String) {
+        val old = meta().optJSONObject(fact)
+        setMeta(fact, old?.optLong("c") ?: System.currentTimeMillis(), System.currentTimeMillis())
+    }
+
+    private fun meta(): JSONObject = try { JSONObject(prefs.getString("fact_meta", "{}")) } catch (e: Exception) { JSONObject() }
 
     // ---------- yardımcılar ----------
 

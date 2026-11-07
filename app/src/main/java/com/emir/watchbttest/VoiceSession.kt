@@ -109,7 +109,7 @@ object VoiceSession {
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),
                     GetIdeasTool(), CreateIssueTool(), GetPullRequestsTool(), MergePullRequestTool(),
                     DelegateTaskTool(), ListProjectsTool(), ReadReportTool(), SaveIdeaTool(),
-                    RememberTool(), ForgetTool(), CancelTaskTool(), com.emir.watchbttest.tools.CreateRepoTool(),
+                    RememberTool(), ForgetTool(), com.emir.watchbttest.tools.UndoDreamTool(), CancelTaskTool(), com.emir.watchbttest.tools.CreateRepoTool(),
                     ExplainJobTool { claude }, com.emir.watchbttest.tools.AnswerJobTool(), OpenFilePartTool(app), MarkReviewAskedTool(),
                     MissedNotificationsTool(app), SearchNotificationsTool(app),
                     ListEventsTool(app), AddEventTool(app), DeleteEventTool(app),

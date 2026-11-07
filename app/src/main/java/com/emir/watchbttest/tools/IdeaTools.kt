@@ -472,3 +472,15 @@ class EndCallTool(private val onEnd: () -> Unit) : AssistantTool {
         return "Görüşme kapanacak. Veda cümlesini zaten söylediysen hiçbir şey yazma; söylemediysen tek kısa cümle yeter."
     }
 }
+
+/** Gece "rüya" turunun hafızada yaptığı son değişiklikleri geri alır. */
+class UndoDreamTool : AssistantTool {
+    override val name = "undo_dream"
+    override val description = "Gece hafıza turunun yaptığı son değişiklikleri (eklenen, güncellenen, silinen bilgiler) geri alır. " +
+        "Emir sabah 'dün öğrendiklerin yanlış / geri al' derse çağır."
+    override val inputSchema = objectSchema()
+    override fun run(input: JSONObject): String {
+        val n = com.emir.watchbttest.Dream.undoLast()
+        return if (n > 0) "Gece yapılan $n değişiklik geri alındı." else "Geri alınacak gece değişikliği yok."
+    }
+}
