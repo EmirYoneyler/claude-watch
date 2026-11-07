@@ -78,7 +78,7 @@ object TextChat {
         main.removeCallbacks(idleEnd)
         if (busy) return
         val app = appRef
-        if (app != null && history.size >= 2) Memory.summarizeAsync(ArrayList(history), VoiceSession.client(app))
+        if (app != null && history.size >= 2) Memory.summarizeAsync(ArrayList(history), VoiceSession.client(app), "yazılı")
         history.clear()
         lines.clear()
         onChange?.invoke()

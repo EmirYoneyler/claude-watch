@@ -25,6 +25,7 @@ class AssistantService : Service() {
             startForeground(Notifier.ID_SERVICE, n)
         }
         VoiceSession.init(this)
+        DreamWorker.schedule(this)
         WatchLink.init(this)
         com.emir.watchbttest.ideas.IdeaInbox.start(this)
         AppLog.log("Arka plan servisi çalışıyor (sürüm ${BuildConfig.VERSION_CODE}).")
