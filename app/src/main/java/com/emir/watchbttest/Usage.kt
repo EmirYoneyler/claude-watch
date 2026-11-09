@@ -63,6 +63,7 @@ object Usage {
     /** ClaudeClient her istekten sonra çağırır (arka plan iş parçacığı). */
     @Synchronized
     fun record(d: Delta) {
+        extra.get()?.let { it.add(d); return }
         if (Thread.currentThread() === dreamThread) {
             // Gece "rüya" turunun istekleri görüşmelere karışmasın, ayrı satıra yazılsın
             dream.add(d)
@@ -74,6 +75,30 @@ object Usage {
             return
         }
         current.add(d)
+    }
+
+    // ---- Tek seferlik işler (ör. çalışma sorusu): her çağrı ayrı satır ----
+    private val extra = ThreadLocal<Delta?>()
+
+    /** [block] içinde bu iş parçacığından giden Claude istekleri görüşmeye değil, [label] adlı ayrı satıra yazılır. */
+    fun <T> separate(label: String, block: () -> T): T {
+        if (extra.get() != null) return block() // iç içe çağrı: dıştaki satıra eklenir
+        val d = Delta()
+        extra.set(d)
+        val start = System.currentTimeMillis()
+        try {
+            return block()
+        } finally {
+            extra.set(null)
+            synchronized(this) {
+                if (::prefs.isInitialized && d.requests > 0) {
+                    val entry = d.toJson().put("t", start).put("end", System.currentTimeMillis())
+                        .put("label", label.take(60)).put("extra", true)
+                    save((sessions() + entry).takeLast(MAX_SESSIONS))
+                    AppLog.log("$label kullanımı: ${d.tokens} token, ~${cents(d.cost())}")
+                }
+            }
+        }
     }
 
     // ---- Gece "rüya" turu: ayrı satır ----
@@ -119,7 +144,7 @@ object Usage {
     private fun addToLast(d: Delta) {
         if (!::prefs.isInitialized) return
         val list = sessions().toMutableList()
-        val idx = list.indexOfLast { !it.optBoolean("dream") }
+        val idx = list.indexOfLast { !it.optBoolean("dream") && !it.optBoolean("extra") }
         if (idx < 0) return
         val last = list[idx]
         val merged = Delta.from(last).apply { add(d) }
