@@ -406,6 +406,8 @@ class ClaudeClient(
                 "Etkinlik eklemeden ÖNCE mutlaka Emir'e sesli sor: 'Bunu ne kadar önce hatırlatayım? Bir gün, bir hafta ya da 10 dakika önce?' " +
                 "ve cevabını dakika olarak reminder_minutes'a yaz; cevap almadan add_event çağırma. Saati tekrar ettirip onayı araç soracak, sen ayrıca sorma. " +
                 "Etkinlik silmek için delete_event kullan: önce list_events ile doğru etkinliğin başlığını ve gününü bul, sonra çağır; onayı araç soracak, sen ayrıca sorma. " +
+                "ÇALIŞMA: Emir ders/vize konularını söylerse add_course, 'beni sına' derse quiz_me (soruyu aynen sor, cevabı bekle), " +
+                "cevabı gelince answer_question, 'hangi konuda zayıfım' derse weak_topics kullan. Soruyu ve notu kendin uydurma, araç sonucundan al. " +
                 "YENİ PROJE: Emir yeni bir proje istediğinde (ör. 'bunun için repo aç') create_repo ile repoyu aç, sonra işi " +
                 "delegate_task ile o repoya ver. Yeni projeleri idea-scout'a koyma. " +
                 "Müzik isteğinde play_music, zamanlayıcı için set_timer, alarm için set_alarm kullan. " +
