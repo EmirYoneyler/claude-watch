@@ -112,7 +112,8 @@ class ExplainJobTool(private val claude: () -> ClaudeClient) : AssistantTool {
     override fun run(input: JSONObject): String {
         val job = findJob(input.optString("job_id").trim()) ?: return "Anlatılacak bir kod işi (PR) bulunamadı."
         if (input.optBoolean("short")) {
-            return "KISA GEÇ: Anlatımı atla. Şu özeti en fazla tek cümleyle söyle ve 'Birleştireyim mi?' diye sor: " +
+            val rv = IdeaInbox.reviewSpoken(job).let { if (it.isEmpty()) "" else "Önce şunu söyle: '$it' " }
+            return "KISA GEÇ: Anlatımı atla. ${rv}Şu özeti en fazla tek cümleyle söyle ve 'Birleştireyim mi?' diye sor: " +
                 job.optString("summary") +
                 " (repo=${job.optString("repo")}, pr_number=${job.optInt("pr_number")})"
         }
@@ -125,7 +126,9 @@ class ExplainJobTool(private val claude: () -> ClaudeClient) : AssistantTool {
         if (tour == null) return err
         Memory.learn("${job.optString("title")} (${job.optString("repo").substringAfter('/')} PR #${job.optInt("pr_number")}): " +
             tour.narration.take(220))
-        return "SESLİ TUR. Sırayla: 1) Aşağıdaki anlatımı kendi sade cümlelerinle, kısa tutarak oku (yeni bilgi ekleme). " +
+        val rv = IdeaInbox.reviewSpoken(job)
+        val rvLine = if (rv.isEmpty()) "" else "ÖNCE bağımsız denetçinin kararını söyle (olduğu gibi): '$rv' Sonra anlatıma geç. "
+        return "SESLİ TUR. $rvLine" + "Sırayla: 1) Aşağıdaki anlatımı kendi sade cümlelerinle, kısa tutarak oku (yeni bilgi ekleme). " +
             "2) Tek soruyu sor ve cevabı bekle. 3) Cevabı anlatıma göre değerlendir: doğruysa kısaca onayla, eksikse bir " +
             "cümleyle tamamla (azarlama). Emir 'şunu aç' derse open_file_part kullan. 4) Emir anladıktan sonra 'Birleştireyim " +
             "mi?' diye sor; evet derse merge_pull_request (repo=${job.optString("repo")}, pr_number=${job.optInt("pr_number")}). " +
