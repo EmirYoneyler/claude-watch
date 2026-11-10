@@ -20,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.emir.watchbttest.ideas.IdeaInbox
+import com.emir.watchbttest.notifications.NotificationStore
 
 /**
  * Ana ekran: kurulum adımları, ses ayarları ve günlük.
@@ -129,7 +130,8 @@ class MainActivity : AppCompatActivity() {
         button(root, "↩️ Son rüya değişikliklerini geri al") { AppLog.log("Geri alınan işlem: ${Dream.undoLast()}") }
 
         section(root, "Bildirimler (ne kaçırdım?)")
-        button(root, "🔔 Bildirim erişimini aç (WhatsApp)") { openNotificationAccess() }
+        button(root, "🔔 Bildirim erişimini aç") { openNotificationAccess() }
+        button(root, "📋 Hangi uygulamalar okunsun?") { chooseNotificationApps() }
 
         section(root, "Güncelleme")
         button(root, "⬆️ Güncellemeleri kontrol et (sürüm ${BuildConfig.VERSION_CODE})") { Updater.checkAndInstall(this) }
@@ -270,6 +272,22 @@ class MainActivity : AppCompatActivity() {
             )
             refreshStatus()
         }
+    }
+
+    private fun chooseNotificationApps() {
+        NotificationStore.init(this)
+        val pkgs = NotificationStore.KNOWN_APPS.keys.toList()
+        val checked = pkgs.map { it in NotificationStore.allowedPackages() }.toBooleanArray()
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Okunacak uygulamalar")
+            .setMultiChoiceItems(pkgs.map { NotificationStore.KNOWN_APPS[it] }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("Kaydet") { _, _ ->
+                val sel = pkgs.filterIndexed { i, _ -> checked[i] }.toSet()
+                NotificationStore.setAllowed(sel)
+                AppLog.log("Bildirim izin listesi: " + sel.joinToString { NotificationStore.KNOWN_APPS[it] ?: it }.ifEmpty { "boş" })
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
     }
 
     private fun openNotificationAccess() {
