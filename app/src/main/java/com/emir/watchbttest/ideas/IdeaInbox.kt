@@ -373,7 +373,7 @@ object IdeaInbox {
         }
         changed.forEach { r ->
             local[r.optString("id")]?.let { l ->
-                listOf("status", "pr_url", "pr_number", "summary", "question", "options", "parent_id").forEach { k -> if (r.has(k)) l.put(k, r.get(k)) }
+                listOf("status", "pr_url", "pr_number", "summary", "question", "options", "parent_id", "review").forEach { k -> if (r.has(k)) l.put(k, r.get(k)) }
             }
             if (r.optString("status") == "question") {
                 // Takılan iş soru bıraktı: mümkünse ara, olmazsa bildirim gönder
@@ -426,8 +426,31 @@ object IdeaInbox {
         Notifier.showIdea(
             app, title,
             (if (pr.optString("status") == "question") questionText(pr) else pr.optString("summary")) + hint,
-            if (path.isNotBlank()) com.emir.watchbttest.ReportActivity.intent(app, path, pr.optString("title")) else null
+            if (path.isNotBlank() || review(pr) != null)
+                com.emir.watchbttest.ReportActivity.intent(app, path, pr.optString("title"), pr.optString("review"))
+            else null
         )
+    }
+
+    /** Bağımsız denetçinin kararı: (onay mı, gerekçe). Kayıtta 'review' yoksa null. İlk satır ONAY ya da İTİRAZ. */
+    fun review(job: JSONObject): Pair<Boolean, String>? = parseReview(job.optString("review"))
+
+    /** Denetçinin kararını sesli söylenecek cümleye çevirir ('Denetçi onayladı, ...'); karar yoksa boş. */
+    fun reviewSpoken(job: JSONObject): String {
+        val (ok, why) = review(job) ?: return ""
+        return (if (ok) "Denetçi onayladı" else "Denetçi itiraz etti") + if (why.isNotBlank()) ", $why" else "."
+    }
+
+    fun parseReview(text: String): Pair<Boolean, String>? {
+        val t = text.trim()
+        if (t.isEmpty()) return null
+        val head = t.lines().first().trim().uppercase(java.util.Locale("tr"))
+        val why = t.lines().drop(1).joinToString(" ") { it.trim() }.trim()
+        return when {
+            head.startsWith("ONAY") -> true to why
+            head.startsWith("İTİRAZ") || head.startsWith("ITIRAZ") -> false to why
+            else -> null // biçim tanınmadı; yanlış onay dememek için gösterme
+        }
     }
 
     private fun prPrompt(pr: JSONObject): String = when (pr.optString("status")) {
@@ -502,7 +525,8 @@ object IdeaInbox {
             "aradın ve telefonu açtı.\n" +
             "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, ${pr.optString("repo").substringAfter('/')} projesindeki " +
             "görevin hazır, iki dakikan var mı?' Başka bir şey söyleme, cevabını bekle.\n" +
-            "2) 'Evet' derse ne yaptığını aşağıdaki özetten en fazla iki kısa, sade cümleyle söyle, sonra 'Bir dakikalık anlatımı " +
+            "2) 'Evet' derse ne yaptığını aşağıdaki özetten en fazla iki kısa, sade cümleyle söyle" +
+            reviewStep(pr) + ", sonra 'Bir dakikalık anlatımı " +
             "dinlemek ister misin, yoksa kısa mı geçelim?' diye sor. Dinlemek isterse explain_job aracını kullan ve aracın " +
             "verdiği talimatı izle (anlatım, tek soru, cevabın değerlendirmesi); kısa geç derse explain_job'u short=true " +
             "ile çağır ve 'Birleştireyim mi?' diye sor.\n" +
@@ -511,6 +535,11 @@ object IdeaInbox {
             "4) 'Hayır', 'sonra' ya da 'bakacağım' derse 'Tamam, GitHub'da duruyor' de ve end_call ile kapat.\n" +
             "Bilgiler (okuma, sadece anlamak için): repo=${pr.optString("repo")}, pr_number=${pr.optInt("pr_number")}, " +
             "issue=${pr.optInt("issue")}, link=${pr.optString("pr_url")}\nÖzet: ${pr.optString("summary")}"
+
+    private fun reviewStep(pr: JSONObject): String {
+        val r = reviewSpoken(pr)
+        return if (r.isEmpty()) "" else " (özetten önce şunu söyle, olduğu gibi: '$r')"
+    }
 
     private const val MAX_LOCAL = 40
 }
