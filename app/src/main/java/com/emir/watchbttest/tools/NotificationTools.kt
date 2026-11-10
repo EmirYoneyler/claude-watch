@@ -28,7 +28,7 @@ class MissedNotificationsTool(private val app: Context) : AssistantTool {
 
     override val name = "kacirdiklarim"
     override val description =
-        "Telefona son N saatte gelen bildirimleri (şimdilik yalnızca WhatsApp) getirir: 'ne kaçırdım', " +
+        "Telefona son N saatte gelen bildirimleri (yalnızca Emir'in izin verdiği uygulamalar) getirir: 'ne kaçırdım', " +
             "'kim yazdı' soruları için. Doğrulama kodları kaydedilmez. Sonucu kısaca özetle."
     override val inputSchema = objectSchema(
         "saat" to intProp("Kaç saat geriye bakılsın (varsayılan 2, en çok 48)")
