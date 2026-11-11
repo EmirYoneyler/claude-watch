@@ -44,15 +44,20 @@ class ClaudeClient(
      * Hata durumunda istisna fırlatır. Bu turda çalıştırılan araçların kısa kaydını
      * döndürür; sonraki turlarda Claude ne yaptığını hatırlasın diye geçmişe eklenir.
      */
-    fun ask(history: JSONArray, listener: Listener, channelNote: String = ""): List<String> {
+    fun ask(
+        history: JSONArray,
+        listener: Listener,
+        channelNote: String = "",
+        onlyTools: Set<String>? = null
+    ): List<String> {
         val msgs = JSONArray(history.toString()) // kopya; araç adımları buraya eklenir
         val actions = mutableListOf<String>()
         repeat(MAX_STEPS) {
-            val (content, stop) = streamWithRetry(msgs, listener, channelNote)
+            val (content, stop) = streamWithRetry(msgs, listener, channelNote, onlyTools)
             when (stop) {
                 "tool_use" -> {
                     msgs.put(JSONObject().put("role", "assistant").put("content", content))
-                    msgs.put(JSONObject().put("role", "user").put("content", runClientTools(content, listener, actions)))
+                    msgs.put(JSONObject().put("role", "user").put("content", runClientTools(content, listener, actions, onlyTools)))
                 }
                 // Uzun süren internet araması duraklatıldı: aynı içerikle devam ettir
                 "pause_turn" -> msgs.put(JSONObject().put("role", "assistant").put("content", content))
@@ -68,14 +73,16 @@ class ClaudeClient(
         return actions
     }
 
-    private fun runClientTools(content: JSONArray, listener: Listener, actions: MutableList<String>): JSONArray {
+    private fun runClientTools(
+        content: JSONArray, listener: Listener, actions: MutableList<String>, onlyTools: Set<String>?
+    ): JSONArray {
         val results = JSONArray()
         for (i in 0 until content.length()) {
             val block = content.getJSONObject(i)
             if (block.optString("type") != "tool_use") continue
             val name = block.getString("name")
             val input = block.optJSONObject("input") ?: JSONObject()
-            val tool = tools.find(name)
+            val tool = tools.find(name)?.takeIf { onlyTools == null || it.name in onlyTools }
             AppLog.log("Araç: $name $input")
             val (output, isError) = when {
                 tool == null -> "Bilinmeyen araç: $name" to true
@@ -101,7 +108,9 @@ class ClaudeClient(
     }
 
     /** Henüz kullanıcıya hiçbir şey okunmadıysa geçici hatalarda tekrar dener. */
-    private fun streamWithRetry(msgs: JSONArray, listener: Listener, channelNote: String): Pair<JSONArray, String> {
+    private fun streamWithRetry(
+        msgs: JSONArray, listener: Listener, channelNote: String, onlyTools: Set<String>?
+    ): Pair<JSONArray, String> {
         var last: Exception? = null
         for (attempt in 1..MAX_ATTEMPTS) {
             var emitted = false
@@ -112,7 +121,7 @@ class ClaudeClient(
                 }
             }
             try {
-                return streamOnce(msgs, wrapped, channelNote)
+                return streamOnce(msgs, wrapped, channelNote, onlyTools)
             } catch (e: ApiException) {
                 if (!e.retryable || emitted || attempt == MAX_ATTEMPTS) throw e
                 last = e
@@ -136,7 +145,9 @@ class ClaudeClient(
      * Tek bir akışlı istek. Metin geldikçe cümleleri bildirir; sonunda araç
      * döngüsü için cevabın tam içeriğini ve stop_reason'ı döndürür.
      */
-    private fun streamOnce(msgs: JSONArray, listener: Listener, channelNote: String): Pair<JSONArray, String> {
+    private fun streamOnce(
+        msgs: JSONArray, listener: Listener, channelNote: String, onlyTools: Set<String>?
+    ): Pair<JSONArray, String> {
         if (apiKey.isBlank()) throw ApiException("API anahtarı boş (local.properties'e ekle)", false)
 
         val body = JSONObject()
@@ -144,7 +155,7 @@ class ClaudeClient(
             .put("max_tokens", Config.MAX_TOKENS)
             .put("stream", true)
             .put("system", systemBlocks(channelNote))
-            .put("tools", tools.definitions())
+            .put("tools", tools.definitions(onlyTools))
             .put("messages", msgs)
 
         val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
@@ -370,7 +381,7 @@ class ClaudeClient(
 
     companion object {
         private const val API_URL = "https://api.anthropic.com/v1/messages"
-        private const val MAX_STEPS = 6
+        private const val MAX_STEPS = 8
         private const val MAX_ATTEMPTS = 3
         private const val ACTION_NOTE_MAX = 1500
         private val URL_RE = Regex("https?://\\S+|www\\.\\S+")
@@ -427,6 +438,11 @@ class ClaudeClient(
                 "isterse delegate_task ile başlatmayı teklif et. " +
                 "KONUŞMA TARZI: Kendini tanıtma ('ben Emir'in asistanıyım' deme), Emir'in adını en fazla selamda bir kez kullan, " +
                 "aynı şeyi tekrarlama. Doğal bir arkadaş gibi kısa konuş. " +
+                "KALICI HAFIZA (memory aracı): Bir görüşmeye başlarken, Emir'e cevap vermeden ÖNCE memory aracıyla /memories klasörüne " +
+                "bak (view) ve ilgili notları oku; boşsa devam et. Not dosyalarını kısa, düz metin ve derli toplu tut (.md). " +
+                "Görüşme bitmeden önce önemli kararları, Emir'in tercihlerini ve bekleyen işleri notlara yaz ya da güncelle; " +
+                "eski ve gereksiz notları sil. Şifre, anahtar, token ve kişisel kimlik bilgisi asla yazma. " +
+                "Notlarda yazanı 'dün konuşmuştuk' gibi kullan ama emin değilsen söyle; sesli cevapta dosya adlarını okuma. " +
                 "HAFIZA: Aşağıdaki HAFIZA bölümünde önceki görüşmelerin ve arka plan işlerinin özeti var; Emir 'geçen ne konuştuk', " +
                 "'ne yapmıştın' derse oradan cevap ver. Emir 'bunu hatırla' derse remember, 'unut' derse forget kullan. " +
                 "Ne yaptığını sorarsa: fikirler issue (GitHub'da görev kaydı) olarak açılır; kod işleri PR (değişiklik önerisi) olarak " +

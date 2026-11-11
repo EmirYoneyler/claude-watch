@@ -102,6 +102,11 @@
             android:label="Fikirler ve taramalar" />
 
         <activity
+            android:name=".MemoryActivity"
+            android:exported="false"
+            android:label="Hafıza" />
+
+        <activity
             android:name=".ChatActivity"
             android:exported="false"
             android:label="Claude'a yaz"

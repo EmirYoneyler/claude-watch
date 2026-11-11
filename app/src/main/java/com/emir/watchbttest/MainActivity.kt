@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(ideaView)
         button(root, "📋 Fikirler ve taramalar") { startActivity(Intent(this, IdeasActivity::class.java)) }
         button(root, "📊 Kullanım") { startActivity(Intent(this, UsageActivity::class.java)) }
+        button(root, "🧠 Hafıza notları") { startActivity(Intent(this, MemoryActivity::class.java)) }
         button(root, "💡 Fikir kutusunu şimdi kontrol et") {
             IdeaInbox.checkNow(this)
             AppLog.log("Fikir kutusu kontrol ediliyor...")

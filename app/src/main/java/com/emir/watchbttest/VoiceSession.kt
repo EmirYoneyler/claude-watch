@@ -26,6 +26,7 @@ import com.emir.watchbttest.tools.CancelTaskTool
 import com.emir.watchbttest.tools.GetPullRequestsTool
 import com.emir.watchbttest.tools.MergePullRequestTool
 import com.emir.watchbttest.tools.GetIdeasTool
+import com.emir.watchbttest.tools.IdeaFeedbackTool
 import com.emir.watchbttest.tools.MissedNotificationsTool
 import com.emir.watchbttest.tools.SearchNotificationsTool
 import com.emir.watchbttest.tools.MusicTool
@@ -101,13 +102,14 @@ object VoiceSession {
         music = MusicTool(app)
         IdeaInbox.init(app)
         Memory.init(app)
+        val memoryTool = com.emir.watchbttest.tools.MemoryTool.init(app)
         Usage.init(app)
         claude = ClaudeClient(
             BuildConfig.ANTHROPIC_API_KEY,
             ToolRegistry(
                 listOf(
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),
-                    GetIdeasTool(), CreateIssueTool(), GetPullRequestsTool(), MergePullRequestTool(),
+                    GetIdeasTool(), CreateIssueTool(), IdeaFeedbackTool(), memoryTool, GetPullRequestsTool(), MergePullRequestTool(),
                     DelegateTaskTool(), ListProjectsTool(), ReadReportTool(), SaveIdeaTool(),
                     RememberTool(), ForgetTool(), com.emir.watchbttest.tools.UndoDreamTool(), CancelTaskTool(), com.emir.watchbttest.tools.CreateRepoTool(), com.emir.watchbttest.tools.ScheduleCallTool(app),
                     ExplainJobTool { claude }, com.emir.watchbttest.tools.AnswerJobTool(), OpenFilePartTool(app), MarkReviewAskedTool(),
@@ -188,10 +190,41 @@ object VoiceSession {
                 ?.optString("content") ?: if (history.isNotEmpty()) "Claude'un araması" else ""
         )
         Memory.summarizeAsync(ArrayList(history), claude)
+        updateMemoryAsync(ArrayList(history))
         WatchLink.status("Hazır")
         main.postDelayed({ releaseAudio() }, 300)
         // İstenen şarkı varsa görüşme kapandıktan sonra çal
         main.postDelayed({ music.playPending() }, 900)
+    }
+
+    /**
+     * Görüşme kapanırken kısa, sessiz bir son tur: Claude yalnızca memory aracıyla notları günceller.
+     * Başka araç çalışmaz (onlyTools), hiçbir şey sese gitmez; hata olursa sadece günlüğe yazılır.
+     */
+    private fun updateMemoryAsync(hist: List<JSONObject>) {
+        // Emir hiç konuşmadıysa not edilecek bir şey yok
+        if (hist.none { it.optString("role") == "user" && !it.optString("content").startsWith("[") }) return
+        val msgs = JSONArray(hist).put(
+            JSONObject().put("role", "user").put(
+                "content",
+                "[Sistem: Görüşme kapanıyor. Konuşulanlardan kararları, Emir'in tercihlerini ve bekleyen işleri memory aracıyla " +
+                    "/memories altındaki notlara kısaca yaz ya da güncelle; gerekirse eski notları düzelt. Başka bir şey yapma. " +
+                    "Yazacak yeni bir şey yoksa hiçbir şey yazma. Cevap olarak sadece 'tamam' de.]"
+            )
+        )
+        thread(name = "memory-update") {
+            try {
+                claude.ask(msgs, object : ClaudeClient.Listener {
+                    override fun onSentence(text: String) {}
+                    override fun onToolStart(name: String) {}
+                    override fun onRetryWait(seconds: Int) {}
+                    override fun confirm(question: String) = false
+                }, onlyTools = setOf("memory"))
+                AppLog.log("Hafıza notları güncellendi.")
+            } catch (e: Exception) {
+                AppLog.log("Hafıza güncellenemedi: ${e.message}")
+            }
+        }
     }
 
     /** Aramayı kapatır; bu da [stop]'u tetikler. */
