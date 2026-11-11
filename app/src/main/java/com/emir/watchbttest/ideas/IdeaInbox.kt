@@ -155,7 +155,16 @@ object IdeaInbox {
 
         val firstRun = !prefs.contains("ideas")
         val local = ideas().associateBy { it.optString("id") }.toMutableMap()
-        val fresh = remote.filter { it.optString("id") !in local }
+        // Uzak listede gördüğümüz tüm kimlikler: yerel liste kırpılsa da eski fikirler "yeni" sayılmasın
+        val seenBefore = prefs.getStringSet("seen_idea_ids", null)
+        val fresh = remote.filter { it.optString("id") !in local && (seenBefore == null || it.optString("id") !in seenBefore) }
+        prefs.edit().putStringSet("seen_idea_ids", remote.map { it.optString("id") }.toSet()).apply()
+        if (seenBefore == null && !firstRun) {
+            // Bu sürüme ilk geçiş: kırpılmış eski fikirleri sessizce kaydet, bildirim yağdırma
+            fresh.forEach { it.put("status", "old"); local[it.optString("id")] = it }
+            prefs.edit().putString("ideas", JSONArray(local.values.sortedBy { it.optString("created_at") }.takeLast(MAX_LOCAL)).toString()).apply()
+            return
+        }
         fresh.forEach { idea ->
             idea.put("status", "new")
             local[idea.optString("id")] = idea
@@ -383,13 +392,16 @@ object IdeaInbox {
                 }
             } else if (r.optString("status") !in setOf("answered", "expired")) notifyPr(r)
         }
-        val fresh = remote.filter { it.optString("id") !in local }
-        fresh.forEach { it.put("_kind", "pr").put("heard", firstRun); local[it.optString("id")] = it }
+        val seenJobs = prefs.getStringSet("seen_job_ids", null)
+        val fresh = remote.filter { it.optString("id") !in local && (seenJobs == null || it.optString("id") !in seenJobs) }
+        prefs.edit().putStringSet("seen_job_ids", remote.map { it.optString("id") }.toSet()).apply()
+        val silent = firstRun || seenJobs == null
+        fresh.forEach { it.put("_kind", "pr").put("heard", silent); local[it.optString("id")] = it }
         expireQuestions(local.values)
         prefs.edit().putString(
             "prs", JSONArray(local.values.sortedBy { it.optString("created_at") }.takeLast(MAX_LOCAL)).toString()
         ).apply()
-        if (firstRun || fresh.isEmpty()) {
+        if (silent || fresh.isEmpty()) {
             if (manual) AppLog.log("Çözüm kutusu: yeni sonuç yok.")
             return
         }
@@ -512,5 +524,5 @@ object IdeaInbox {
             "Bilgiler (okuma, sadece anlamak için): repo=${pr.optString("repo")}, pr_number=${pr.optInt("pr_number")}, " +
             "issue=${pr.optInt("issue")}, link=${pr.optString("pr_url")}\nÖzet: ${pr.optString("summary")}"
 
-    private const val MAX_LOCAL = 40
+    private const val MAX_LOCAL = 80
 }
