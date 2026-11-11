@@ -53,6 +53,47 @@ class GetIdeasTool : AssistantTool {
     }
 }
 
+/** Emir'in fikir tepkilerini kalıcı hafızaya (memories/fikir-geri-bildirim.md) yazar. */
+object IdeaFeedback {
+    fun record(ideaId: String, title: String, reaction: String, note: String = ""): Boolean {
+        val mem = MemoryTool.shared ?: return false
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val line = "- $date | ${title.take(80)} (id=$ideaId) | $reaction" +
+            (if (note.isNotBlank()) " | not: ${note.replace('\n', ' ').take(160)}" else "")
+        val ok = mem.appendLine(MemoryTool.IDEA_FEEDBACK_PATH, line)
+        if (!ok) AppLog.log("Fikir geri bildirimi hafızaya yazılamadı.")
+        return ok
+    }
+}
+
+/** Emir bir fikre tepki verince (beğendi, beğenmedi, sonra bakarım) bunu hafızaya yazar. */
+class IdeaFeedbackTool : AssistantTool {
+    override val name = "idea_feedback"
+    override val description =
+        "Emir bir fikre tepki verdiğinde (beğendi, beğenmedi, ilgisiz, sonra bakacak) tepkiyi ve nedenini hafızaya yazar; " +
+            "böylece sonraki fikirler onun zevkine göre seçilir. Yalnızca Emir açıkça bir tepki söylediyse çağır."
+    override val inputSchema = objectSchema(
+        "idea_id" to stringProp("Fikir kimliği (get_ideas'tan)"),
+        "reaction" to JSONObject().put("type", "string").put("enum", JSONArray(listOf("begendi", "begenmedi", "sonra_bakacak")))
+            .put("description", "Emir'in tepkisi"),
+        "reason" to stringProp("İsteğe bağlı: Emir'in nedeni, kendi sözleriyle kısaca"),
+        required = listOf("idea_id", "reaction")
+    )
+
+    override fun run(input: JSONObject): String {
+        val id = input.optString("idea_id")
+        val title = IdeaInbox.find(id)?.optString("title") ?: return "Bu kimlikle fikir bulunamadı: $id"
+        val reaction = when (input.optString("reaction")) {
+            "begendi" -> "beğendi"
+            "begenmedi" -> "beğenmedi"
+            "sonra_bakacak" -> "sonra bakacak"
+            else -> return "Geçersiz tepki."
+        }
+        return if (IdeaFeedback.record(id, title, reaction, input.optString("reason"))) "Tepki hafızaya yazıldı."
+        else "Tepki hafızaya yazılamadı (hafıza dolu olabilir)."
+    }
+}
+
 /** Bir fikri ilgili repoda GitHub issue'su olarak kaydeder (onay ister). */
 class CreateIssueTool : AssistantTool {
 
@@ -115,6 +156,7 @@ class CreateIssueTool : AssistantTool {
                     val res = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                     val url = res.optString("html_url")
                     IdeaInbox.update(id) { it.put("issue_url", url).put("status", "issue") }
+                    IdeaFeedback.record(id, idea.optString("title"), "beğendi, issue açıldı", note)
                     "Issue açıldı: #${res.optInt("number")} (${idea.optString("repo")}). Sadece kayıt açıldı, kod yazılmadı. " +
                         "Emir'e 'Kodu da yazmamı ister misin?' diye sor; evet derse delegate_task ile repo=${idea.optString("repo")} " +
                         "ve issue=${res.optInt("number")} vererek başlat."

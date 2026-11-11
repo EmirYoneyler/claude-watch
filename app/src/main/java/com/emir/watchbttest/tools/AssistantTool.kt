@@ -44,9 +44,9 @@ class ToolRegistry(private val tools: List<AssistantTool>, private val webSearch
     fun find(name: String): AssistantTool? = tools.firstOrNull { it.name == name }
 
     /** API isteğindeki "tools" alanı: bizim araçlar + Anthropic'in internet araması. */
-    fun definitions(): JSONArray {
+    fun definitions(only: Set<String>? = null): JSONArray {
         val arr = JSONArray()
-        if (webSearchMaxUses > 0 && !com.emir.watchbttest.Usage.webSearchLimitReached()) {
+        if (only == null && webSearchMaxUses > 0 && !com.emir.watchbttest.Usage.webSearchLimitReached()) {
             arr.put(
                 JSONObject()
                     .put("type", "web_search_20250305")
@@ -63,7 +63,7 @@ class ToolRegistry(private val tools: List<AssistantTool>, private val webSearch
                     )
             )
         }
-        tools.forEach { arr.put(it.definition()) }
+        tools.filter { only == null || it.name in only }.forEach { arr.put(it.definition()) }
         // Araç tanımları her istekte aynı: önbelleğe al (sistem talimatıyla birlikte ucuza okunur)
         if (arr.length() > 0) arr.getJSONObject(arr.length() - 1).put("cache_control", JSONObject().put("type", "ephemeral"))
         return arr
