@@ -133,6 +133,7 @@ object TextChat {
                 main.post {
                     pendingConfirm = f
                     add(false, "$question (evet / hayır)")
+                    if (onChange == null) Notifier.showReply(app, "$question (uygulamadan evet / hayır yaz)")
                 }
                 return try {
                     f.get(10, TimeUnit.MINUTES)
@@ -166,6 +167,8 @@ object TextChat {
             val note = if (actions.isEmpty()) "" else "\n[İşlem kaydı: ${actions.joinToString(" | ")}]"
             history.add(JSONObject().put("role", "assistant").put("content", reply + note))
             add(false, reply, sources.distinctBy { it.second }.take(5))
+            // Sohbet ekranı açık değilse cevap bildirim olarak gider; Huawei Health saate iletir.
+            if (onChange == null) appRef?.let { Notifier.showReply(it, reply) }
         }
     }
 }
