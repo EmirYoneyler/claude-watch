@@ -27,6 +27,7 @@ object WatchLink {
     private const val MAX_HISTORY = 20   // saate gönderilecek en fazla mesaj
     private const val MAX_BYTES = 900    // tek mesajın üst sınırı (saatin belleği küçük)
     private const val SEND_OK = 207
+    private const val KEEPALIVE_MS = 5 * 60 * 1000L   // bağlantı kontrolü sıklığı
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
@@ -71,6 +72,50 @@ object WatchLink {
             .addOnFailureListener { e -> AppLog.log("Wear Engine izin hatası: ${describe(e)}") }
     }
 
+    /**
+     * Arka plan servisinden: izin daha önce verildiyse sessizce bağlanır (izin ekranı açmaz) ve
+     * bağlantıyı ayakta tutar. Uygulama güncellenince ya da Xiaomi uygulamayı kapatınca saat
+     * "Telefona ulaşılamadı" demesin diye; eskiden yalnızca "5. Saati bağla" butonu bağlıyordu.
+     */
+    fun autoConnect(context: Context) {
+        init(context)
+        fpIndex = fpPrefs.getInt("fp", 0).coerceIn(0, Config.WATCH_FINGERPRINTS.lastIndex)
+        main.removeCallbacks(keepAlive)
+        main.post(keepAlive)
+    }
+
+    private var notFoundLogged = false
+
+    private val keepAlive = object : Runnable {
+        override fun run() {
+            checkLink()
+            main.postDelayed(this, KEEPALIVE_MS)
+        }
+    }
+
+    /** Bağlı değilse (ya da kayıtlı saat koptuysa) yeniden bağlanır. */
+    private fun checkLink() {
+        HiWear.getAuthClient(app).checkPermission(Permission.DEVICE_MANAGER)
+            .addOnSuccessListener { granted ->
+                if (granted != true) return@addOnSuccessListener
+                val d = device
+                if (d == null) {
+                    findWatch()
+                    return@addOnSuccessListener
+                }
+                HiWear.getDeviceClient(app).bondedDevices.addOnSuccessListener { list ->
+                    val now = list?.firstOrNull { it.uuid == d.uuid }
+                    if (now == null || !now.isConnected) {
+                        AppLog.log("Saat bağlantısı koptu, yeniden bağlanılıyor.")
+                        try { p2p?.unregisterReceiver(receiver) } catch (_: Exception) {}
+                        device = null
+                        findWatch()
+                    }
+                }
+            }
+            .addOnFailureListener { e -> AppLog.log("Wear Engine izin kontrolü: ${describe(e)}") }
+    }
+
     /** Wear Engine hatasının kodunu da yazar (ör. 12 = Internal error; uygulama kimliği/izin sorunları). */
     private fun describe(e: Exception): String {
         val code = (e as? com.huawei.wearengine.WearEngineException)?.errorCode
@@ -83,7 +128,8 @@ object WatchLink {
                 list?.forEach { AppLog.log("Cihaz: ${it.name} (${it.model}), bağlı: ${it.isConnected}") }
                 val d = list?.firstOrNull { it.isConnected }
                 if (d == null) {
-                    AppLog.log("Bağlı Huawei saati bulunamadı. Huawei Health açık ve saat bağlı mı?")
+                    if (!notFoundLogged) AppLog.log("Bağlı Huawei saati bulunamadı. Huawei Health açık ve saat bağlı mı?")
+                    notFoundLogged = true
                     return@addOnSuccessListener
                 }
                 val client = HiWear.getP2pClient(app).apply {
@@ -99,6 +145,7 @@ object WatchLink {
                 client.registerReceiver(d, receiver)
                     .addOnSuccessListener {
                         device = d
+                        notFoundLogged = false
                         AppLog.log("Saat bağlandı: ${d.name}")
                         status("Telefona bağlandı")
                     }
