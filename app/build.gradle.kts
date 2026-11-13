@@ -25,6 +25,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "ANTHROPIC_API_KEY", "\"${localProps.getProperty("ANTHROPIC_API_KEY", "")}\"")
+        // Huawei uygulama kimliği (AGC -> proje ayarları -> App ID). Wear Engine izni bununla doğrulanır.
+        manifestPlaceholders["hmsAppId"] = localProps.getProperty("HMS_APP_ID", "")
         buildConfigField("String", "GITHUB_TOKEN", "\"${localProps.getProperty("GITHUB_TOKEN", "")}\"")
     }
     buildFeatures {

@@ -6,6 +6,7 @@ name: Uygulamayi derle ve yayinla
 # Gerekli gizli bilgiler (Settings -> Secrets and variables -> Actions):
 #   ANTHROPIC_API_KEY   - Claude API anahtarı (local.properties'teki ile aynı)
 #   APP_GITHUB_TOKEN    - telefondaki GitHub anahtarı (local.properties'teki GITHUB_TOKEN ile aynı)
+#   HMS_APP_ID          - AppGallery Connect'teki telefon uygulamasının App ID'si (Wear Engine için)
 #   DEBUG_KEYSTORE_B64  - bilgisayardaki ~/.android/debug.keystore dosyasının base64 hali
 #                         (Android Studio ile aynı imza = uygulamayı silmeden üstüne kurulur)
 # Elle başlatmak için: Actions -> "Uygulamayi derle ve yayinla" -> Run workflow.
@@ -51,9 +52,10 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           APP_GITHUB_TOKEN: ${{ secrets.APP_GITHUB_TOKEN }}
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          HMS_APP_ID: ${{ secrets.HMS_APP_ID }}
         run: |
           echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
-          printf 'ANTHROPIC_API_KEY=%s\nGITHUB_TOKEN=%s\n' "$ANTHROPIC_API_KEY" "$APP_GITHUB_TOKEN" > local.properties
+          printf 'ANTHROPIC_API_KEY=%s\nGITHUB_TOKEN=%s\nHMS_APP_ID=%s\n' "$ANTHROPIC_API_KEY" "$APP_GITHUB_TOKEN" "$HMS_APP_ID" > local.properties
           if [ -n "$DEBUG_KEYSTORE_B64" ]; then
             mkdir -p ~/.android
             echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore

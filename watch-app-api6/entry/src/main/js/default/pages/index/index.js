@@ -51,7 +51,7 @@ function wrapLines(text, maxChars) {
 
 export default {
     data: {
-        status: 'Bağlanıyor...',
+        status: 'Baglaniyor... (v3)',
         who: 'Claude',
         body: 'Konuşmak için\naşağıdaki butona bas',
         pos: '',
@@ -59,6 +59,14 @@ export default {
     },
 
     onInit() {
+        try {
+            this.connect();
+        } catch (e) {
+            this.status = 'HATA: ' + e;
+        }
+    },
+
+    connect() {
         var that = this;
         pages = [];
         client = new P2pClient();

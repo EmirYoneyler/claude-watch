@@ -66,7 +66,13 @@ object WatchLink {
                 AppLog.log("Wear Engine izni iptal edildi.")
             }
         }, Permission.DEVICE_MANAGER)
-            .addOnFailureListener { e -> AppLog.log("Wear Engine izin hatası: ${e.message}") }
+            .addOnFailureListener { e -> AppLog.log("Wear Engine izin hatası: ${describe(e)}") }
+    }
+
+    /** Wear Engine hatasının kodunu da yazar (ör. 12 = Internal error; uygulama kimliği/izin sorunları). */
+    private fun describe(e: Exception): String {
+        val code = (e as? com.huawei.wearengine.WearEngineException)?.errorCode
+        return if (code != null) "kod $code, ${e.message}" else "${e.javaClass.simpleName}: ${e.message}"
     }
 
     private fun findWatch() {
