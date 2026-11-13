@@ -1,4 +1,5 @@
 <div class="container" onswipe="onSwipe">
+    <text class="clock">{{ clock }}</text>
     <text class="status">{{ status }}</text>
     <text class="who">{{ who }}</text>
     <text class="body">{{ body }}</text>

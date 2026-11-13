@@ -11,6 +11,7 @@ var LINES_PER_PAGE = 5;   // ekrana sığan satır
 var MAX_PAGES = 30;       // saatin belleği küçük: en fazla bu kadar sayfa tut
 
 var client = null;
+var clockTimer = null;
 var pages = [];           // { who, text } - her biri ekranda bir sayfa
 
 function wrapLines(text, maxChars) {
@@ -51,7 +52,8 @@ function wrapLines(text, maxChars) {
 
 export default {
     data: {
-        status: 'Baglaniyor... (v4)',
+        status: 'Baglaniyor...',
+        clock: '',
         who: 'Claude',
         body: 'Konuşmak için\naşağıdaki butona bas',
         pos: '',
@@ -59,6 +61,10 @@ export default {
     },
 
     onInit() {
+        // Üstte saat: GitHub'dan otomatik derlenen ilk yenilik
+        var that = this;
+        this.tick();
+        clockTimer = setInterval(function () { that.tick(); }, 15000);
         try {
             this.connect();
         } catch (e) {
@@ -90,7 +96,18 @@ export default {
         this.sendToPhone('HELLO');
     },
 
+    tick() {
+        var d = new Date();
+        var h = d.getHours();
+        var m = d.getMinutes();
+        this.clock = (h < 10 ? '0' + h : '' + h) + ':' + (m < 10 ? '0' + m : '' + m);
+    },
+
     onDestroy() {
+        if (clockTimer) {
+            clearInterval(clockTimer);
+            clockTimer = null;
+        }
         if (client) {
             client.unregisterReceiver({
                 onSuccess: function () {}

@@ -26,7 +26,7 @@
 
 .body {
     width: 360px;
-    height: 190px;
+    height: 170px;
     font-size: 30px;
     color: #FFFFFF;
     text-align: center;
@@ -48,4 +48,12 @@
     text-align: center;
     color: #FFFFFF;
     margin-top: 8px;
+}
+
+.clock {
+    width: 200px;
+    height: 40px;
+    font-size: 30px;
+    color: #FFFFFF;
+    text-align: center;
 }
