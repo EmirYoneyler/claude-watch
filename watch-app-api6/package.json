@@ -1,0 +1,9 @@
+{
+  "type": "module",
+  "scripts": {
+    "build": "hmlwsdk build"
+  },
+  "devDependencies": {
+    "hmlwsdk": "github:kqakqakqa/hmlwsdk"
+  }
+}

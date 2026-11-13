@@ -1,0 +1,4 @@
+/node_modules
+.DS_Store
+
+# build/ and cert/ each carry their own .gitignore (ignoring everything inside), no need to list them here
