@@ -14,7 +14,19 @@ var client = null;
 var pages = [];           // { who, text } - her biri ekranda bir sayfa
 
 function wrapLines(text, maxChars) {
-    var words = String(text).replace(/\s+/g, ' ').split(' ');
+    // Düzenli ifade (regex) yok: eski saatlerin JS motoru derlenmiş regex'i yükleyemeyebiliyor
+    var src = String(text);
+    var words = [];
+    var cur = '';
+    for (var k = 0; k < src.length; k++) {
+        var ch = src.charAt(k);
+        if (ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r') {
+            if (cur) { words.push(cur); cur = ''; }
+        } else {
+            cur += ch;
+        }
+    }
+    if (cur) words.push(cur);
     var lines = [];
     var line = '';
     for (var i = 0; i < words.length; i++) {
