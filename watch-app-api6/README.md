@@ -27,9 +27,15 @@ npm install
 export default {
   p12: "claudewatch.p12",
   password: "STORE_SIFRESI",
-  p7b: "PROFIL_DOSYASI.p7b"
+  p7b: "PROFIL_DOSYASI.p7b",
+  certPath: "../huawei-chain-dre.pem"
 };
 ```
+
+`certPath` şart: hmlwsdk'nin içindeki ara sertifika Çin şubesininki ("Developer Relations CA G2"),
+Türkiye hesabının sertifikası ise "Developer Relations CA G2 DRE" (Aspiegel) tarafından verilmiş. O zaman
+zincir kurulamıyor, imzaya yalnızca yaprak sertifika giriyor ve saat 30 (imza doğrulanamadı) veriyor.
+`huawei-chain-dre.pem` = Huawei kök + DRE ara sertifikası (herkese açık sertifikalar, DevEco'nun imzasından alındı).
 
 ## Derleme
 
