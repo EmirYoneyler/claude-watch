@@ -1,6 +1,7 @@
 package com.emir.watchbttest
 
 import com.emir.watchbttest.tools.ToolRegistry
+import com.emir.watchbttest.usage.FeatureLog
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -37,6 +38,9 @@ class ClaudeClient(
         fun confirm(question: String): Boolean
     }
 
+    /** Kayıtlı istemci araçlarının adları (Özellikler ekranı için). */
+    fun toolNames(): List<String> = tools.names()
+
     class ApiException(message: String, val retryable: Boolean, val waitMs: Long = 0) : Exception(message)
 
     /**
@@ -48,7 +52,8 @@ class ClaudeClient(
         history: JSONArray,
         listener: Listener,
         channelNote: String = "",
-        onlyTools: Set<String>? = null
+        onlyTools: Set<String>? = null,
+        channel: String = FeatureLog.VOICE
     ): List<String> {
         val msgs = JSONArray(history.toString()) // kopya; araç adımları buraya eklenir
         val actions = mutableListOf<String>()
@@ -57,7 +62,7 @@ class ClaudeClient(
             when (stop) {
                 "tool_use" -> {
                     msgs.put(JSONObject().put("role", "assistant").put("content", content))
-                    msgs.put(JSONObject().put("role", "user").put("content", runClientTools(content, listener, actions, onlyTools)))
+                    msgs.put(JSONObject().put("role", "user").put("content", runClientTools(content, listener, actions, onlyTools, channel)))
                 }
                 // Uzun süren internet araması duraklatıldı: aynı içerikle devam ettir
                 "pause_turn" -> msgs.put(JSONObject().put("role", "assistant").put("content", content))
@@ -74,7 +79,8 @@ class ClaudeClient(
     }
 
     private fun runClientTools(
-        content: JSONArray, listener: Listener, actions: MutableList<String>, onlyTools: Set<String>?
+        content: JSONArray, listener: Listener, actions: MutableList<String>, onlyTools: Set<String>?,
+        channel: String
     ): JSONArray {
         val results = JSONArray()
         for (i in 0 until content.length()) {
@@ -95,6 +101,9 @@ class ClaudeClient(
                     "Araç çalışırken hata oldu: ${e.message}" to true
                 }
             }
+            // Karne: yalnızca araç adı + başarılı/hatalı + ses/yazı; girdi/çıktı kaydedilmez.
+            // Onaylanmayan ve bilinmeyen araç çağrıları sayılmaz.
+            if (tool != null && !output.startsWith("Kullanıcı bu işlemi onaylamadı")) FeatureLog.record(name, !isError, channel)
             actions += "$name $input -> ${output.take(ACTION_NOTE_MAX)}"
             results.put(
                 JSONObject()

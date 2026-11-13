@@ -147,7 +147,7 @@ object TextChat {
         thread(name = "claude-text-$myTurn") {
             var actions: List<String> = emptyList()
             val error = try {
-                actions = VoiceSession.client(app).ask(msgs, listener, CHANNEL_NOTE)
+                actions = VoiceSession.client(app).ask(msgs, listener, CHANNEL_NOTE, channel = com.emir.watchbttest.usage.FeatureLog.TEXT)
                 null
             } catch (e: Exception) {
                 e

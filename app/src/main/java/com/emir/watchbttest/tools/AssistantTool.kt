@@ -43,6 +43,8 @@ class ToolRegistry(private val tools: List<AssistantTool>, private val webSearch
 
     fun find(name: String): AssistantTool? = tools.firstOrNull { it.name == name }
 
+    fun names(): List<String> = tools.map { it.name }
+
     /** API isteğindeki "tools" alanı: bizim araçlar + Anthropic'in internet araması. */
     fun definitions(only: Set<String>? = null): JSONArray {
         val arr = JSONArray()

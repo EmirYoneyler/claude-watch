@@ -104,6 +104,7 @@ object VoiceSession {
         Memory.init(app)
         val memoryTool = com.emir.watchbttest.tools.MemoryTool.init(app)
         Usage.init(app)
+        com.emir.watchbttest.usage.FeatureLog.init(app)
         claude = ClaudeClient(
             BuildConfig.ANTHROPIC_API_KEY,
             ToolRegistry(
@@ -123,6 +124,7 @@ object VoiceSession {
             )
         )
         claude.contextNote = { Memory.context() }
+        com.emir.watchbttest.usage.FeatureLog.setKnownTools(claude.toolNames())
     }
 
     private val ready get() = ::app.isInitialized
