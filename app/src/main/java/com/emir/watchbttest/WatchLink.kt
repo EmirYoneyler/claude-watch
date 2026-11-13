@@ -18,7 +18,9 @@ import com.huawei.wearengine.p2p.SendCallback
  * Protokol (düz metin, "TÜR|metin"):
  *   telefon -> saat:  "U|..." kullanıcının söylediği, "C|..." Claude'un cevabı,
  *                     "S|..." durum yazısı, "H|" geçmiş başlıyor (ekranı temizle)
- *   saat -> telefon:  "HELLO" (uygulama açıldı, geçmişi gönder), "TALK" (Claude'u ara)
+ *                     "Q|..." Claude onay soruyor (saatte Evet / Hayır çıkar)
+ *   saat -> telefon:  "HELLO" (uygulama açıldı, geçmişi gönder), "TALK" (Claude'u ara),
+ *                     "YES" / "NO" (onay sorusunun cevabı)
  */
 object WatchLink {
 
@@ -117,6 +119,9 @@ object WatchLink {
     /** Saatteki durum satırını günceller. */
     fun status(text: String) = send('S', text)
 
+    /** Claude onay soruyor: saatte soru + Evet / Hayır butonları çıkar. */
+    fun ask(question: String) = send('Q', question)
+
     private fun send(kind: Char, text: String, retried: Boolean = false) {
         val d = device ?: return
         val c = p2p ?: return
@@ -155,6 +160,9 @@ object WatchLink {
         AppLog.log("Saatten mesaj: $text")
         when (text) {
             "HELLO" -> sendHistory()
+            "YES", "NO" -> {
+                if (!TextChat.answerFromWatch(app, text == "YES")) status("Bekleyen soru yok")
+            }
             "TALK" -> {
                 if (CallControl.startClaudeCall(app)) status("Claude arıyor, aramayı aç")
                 else status(if (VoiceSession.active) "Görüşme zaten sürüyor" else "Arama başlatılamadı")

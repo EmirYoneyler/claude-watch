@@ -1,4 +1,3 @@
-import app from '@system.app';
 import { P2pClient, Message, Builder } from '../../common/wearengine.js';
 
 // Telefon uygulamasının paket adı
@@ -6,12 +5,10 @@ var PHONE_PKG = 'com.emir.watchbttest';
 // Telefon uygulamasının SHA-256 imza parmak izi (Android Studio: gradlew signingReport, debug)
 var PHONE_FINGERPRINT = 'FF7E4FDEE8DFE9C30C0486359EFE6FF70BF0F115DC870A857161035002C8FEDA';
 
-var LINE_CHARS = 17;      // satır başına en fazla karakter
-var LINES_PER_PAGE = 5;   // ekrana sığan satır
-var MAX_PAGES = 30;       // saatin belleği küçük: en fazla bu kadar sayfa tut
+var LINE_CHARS = 16;      // balon satırı başına en fazla karakter
+var MAX_ROWS = 60;        // saatin belleği küçük: en fazla bu kadar satır tut
 
 var client = null;
-var pages = [];           // { who, text } - her biri ekranda bir sayfa
 
 function wrapLines(text, maxChars) {
     // Düzenli ifade (regex) yok: eski saatlerin JS motoru derlenmiş regex'i yükleyemeyebiliyor
@@ -51,11 +48,9 @@ function wrapLines(text, maxChars) {
 
 export default {
     data: {
-        status: 'Baglaniyor... (v4)',
-        who: 'Claude',
-        body: 'Konuşmak için\naşağıdaki butona bas',
-        pos: '',
-        index: -1
+        status: 'Baglaniyor...',
+        rows: [],
+        asking: false
     },
 
     onInit() {
@@ -68,7 +63,6 @@ export default {
 
     connect() {
         var that = this;
-        pages = [];
         client = new P2pClient();
         client.setPeerPkgName(PHONE_PKG);
         client.setPeerFingerPrint(PHONE_FINGERPRINT);
@@ -77,7 +71,7 @@ export default {
                 that.status = 'Telefon dinleniyor';
             },
             onFailure: function () {
-                that.status = 'Bağlantı kurulamadı';
+                that.status = 'Baglanti kurulamadi';
             },
             onReceiveMessage: function (data) {
                 if (data && data.isFileType) {
@@ -106,70 +100,63 @@ export default {
         var kind = msg.substring(0, sep);
         var text = msg.substring(sep + 1);
         if (kind === 'H') {
-            pages = [];
-            this.index = -1;
-            this.show();
+            this.rows = [];
+            this.asking = false;
         } else if (kind === 'U') {
-            this.addMessage('Sen', text);
+            this.addMessage(true, text);
         } else if (kind === 'C') {
-            this.addMessage('Claude', text);
+            this.asking = false;
+            this.addMessage(false, text);
+        } else if (kind === 'Q') {
+            // Claude onay soruyor: soruyu göster, Evet / Hayır butonlarını aç
+            this.addMessage(false, text);
+            this.asking = true;
         } else if (kind === 'S') {
             this.status = text;
         }
     },
 
-    addMessage(who, text) {
+    addMessage(mine, text) {
         var lines = wrapLines(text, LINE_CHARS);
-        var firstNew = pages.length;
-        for (var i = 0; i < lines.length; i += LINES_PER_PAGE) {
-            pages.push({
-                who: who,
-                text: lines.slice(i, i + LINES_PER_PAGE).join('\n')
-            });
+        var rows = this.rows.slice(0);
+        if (rows.length > 0) {
+            rows.push({ t: '', ai: false, me: false });   // mesajlar arası boşluk
         }
-        // Eski sayfaları at
-        var extra = pages.length - MAX_PAGES;
-        if (extra > 0) {
-            pages.splice(0, extra);
-            firstNew = Math.max(0, firstNew - extra);
+        for (var i = 0; i < lines.length; i++) {
+            rows.push({ t: lines[i], ai: !mine, me: mine });
         }
-        // Yeni mesajın ilk sayfasına git
-        this.index = firstNew;
-        this.show();
+        if (rows.length > MAX_ROWS) {
+            rows.splice(0, rows.length - MAX_ROWS);
+        }
+        this.rows = rows;
+        this.scrollToEnd();
     },
 
-    show() {
-        if (this.index < 0 || pages.length === 0) {
-            this.who = 'Claude';
-            this.body = 'Konuşmak için\naşağıdaki butona bas';
-            this.pos = '';
-            return;
-        }
-        var p = pages[this.index];
-        this.who = p.who;
-        this.body = p.text;
-        this.pos = (this.index + 1) + ' / ' + pages.length;
-    },
-
-    onSwipe(e) {
-        if (e.direction === 'up') {
-            if (this.index < pages.length - 1) {
-                this.index = this.index + 1;
-                this.show();
+    scrollToEnd() {
+        var that = this;
+        setTimeout(function () {
+            try {
+                that.$refs.chat.scrollTo({ index: that.rows.length - 1 });
+            } catch (e) {
             }
-        } else if (e.direction === 'down') {
-            if (this.index > 0) {
-                this.index = this.index - 1;
-                this.show();
-            }
-        } else if (e.direction === 'right') {
-            app.terminate();
-        }
+        }, 50);
     },
 
     onTalk() {
-        this.status = 'Claude aranıyor...';
+        this.status = 'Claude araniyor...';
         this.sendToPhone('TALK');
+    },
+
+    onYes() {
+        this.asking = false;
+        this.addMessage(true, 'Evet');
+        this.sendToPhone('YES');
+    },
+
+    onNo() {
+        this.asking = false;
+        this.addMessage(true, 'Hayır');
+        this.sendToPhone('NO');
     },
 
     sendToPhone(text) {
@@ -184,11 +171,11 @@ export default {
         client.send(message, {
             onSuccess: function () {},
             onFailure: function () {
-                that.status = 'Telefona ulaşılamadı';
+                that.status = 'Telefona ulasilamadi';
             },
             onSendResult: function (result) {
                 if (result && result.code === 206) {
-                    that.status = 'Telefona ulaşılamadı';
+                    that.status = 'Telefona ulasilamadi';
                 }
             },
             onSendProgress: function () {}

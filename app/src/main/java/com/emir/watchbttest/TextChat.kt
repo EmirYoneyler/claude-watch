@@ -74,6 +74,13 @@ object TextChat {
         ask(app, text)
     }
 
+    /** Saatteki Evet / Hayır butonu. Bekleyen bir onay sorusu yoksa false döner. */
+    fun answerFromWatch(context: Context, yes: Boolean): Boolean {
+        if (pendingConfirm == null) return false
+        send(context, if (yes) "evet" else "hayır")
+        return true
+    }
+
     /** Yeni sohbet: açık oturumu hafızaya özetleyip temizler. */
     fun endSession() {
         main.removeCallbacks(idleEnd)
@@ -134,6 +141,7 @@ object TextChat {
                 main.post {
                     pendingConfirm = f
                     add(false, "$question (evet / hayır)")
+                    WatchLink.ask(question)
                     if (onChange == null) Notifier.showReply(app, "$question (uygulamadan evet / hayır yaz)")
                 }
                 return try {

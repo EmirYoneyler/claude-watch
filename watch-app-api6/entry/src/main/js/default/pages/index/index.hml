@@ -1,7 +1,16 @@
-<div class="container" onswipe="onSwipe">
+<div class="container">
     <text class="status">{{ status }}</text>
-    <text class="who">{{ who }}</text>
-    <text class="body">{{ body }}</text>
-    <text class="pos">{{ pos }}</text>
-    <text class="talk" onclick="onTalk">Konuş</text>
+    <list class="chat" ref="chat">
+        <list-item for="{{ rows }}" class="row">
+            <div class="row-inner">
+                <text if="{{ $item.ai }}" class="ai">{{ $item.t }}</text>
+                <text if="{{ $item.me }}" class="me">{{ $item.t }}</text>
+            </div>
+        </list-item>
+    </list>
+    <div class="bar">
+        <text if="{{ !asking }}" class="btn talk" onclick="onTalk">Konuş</text>
+        <text if="{{ asking }}" class="btn yes" onclick="onYes">Evet</text>
+        <text if="{{ asking }}" class="btn no" onclick="onNo">Hayır</text>
+    </div>
 </div>
