@@ -9,11 +9,15 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.emir.watchbttest.usage.FeatureLog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Kullanım: bugün / bu ay toplamı ve her görüşme için küçük bir çubuk grafik. */
+/**
+ * Kullanım: "Maliyet" sekmesi (bugün / bu ay toplamı, her görüşme için çubuk) ve
+ * "Özellikler" sekmesi (son 7 günde her aracın çağrı sayısı; hiç çağrılmayanlar kırmızı).
+ */
 class UsageActivity : AppCompatActivity() {
 
     private val accent = Color.parseColor("#D97757")
@@ -24,8 +28,28 @@ class UsageActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         title = "Kullanım"
         Usage.init(this)
+        FeatureLog.init(this)
         val pad = dp(16)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
+        val rootAll = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
+        val costBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val featureBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val tabCost = tab("Maliyet")
+        val tabFeat = tab("Özellikler")
+        fun select(features: Boolean) {
+            costBox.visibility = if (features) View.GONE else View.VISIBLE
+            featureBox.visibility = if (features) View.VISIBLE else View.GONE
+            tabCost.alpha = if (features) 0.5f else 1f
+            tabFeat.alpha = if (features) 1f else 0.5f
+        }
+        tabCost.setOnClickListener { select(false) }
+        tabFeat.setOnClickListener { select(true) }
+        tabs.addView(tabCost, weight()); tabs.addView(tabFeat, weight())
+        rootAll.addView(tabs)
+        rootAll.addView(costBox); rootAll.addView(featureBox)
+        select(false)
+        buildFeatures(featureBox)
+        val root = costBox
 
         val today = Usage.total { Usage.isToday(it) }
         val month = Usage.total { Usage.isThisMonth(it) }
@@ -60,15 +84,48 @@ class UsageActivity : AppCompatActivity() {
                 11f, dim = true
             ).apply { setPadding(0, 0, 0, dp(10)) })
         }
-        setContentView(ScrollView(this).apply { addView(root) })
+        setContentView(ScrollView(this).apply { addView(rootAll) })
     }
 
-    private fun bar(frac: Float, label: String): View {
+    private fun tab(label: String) = TextView(this).apply {
+        text = label; textSize = 15f; gravity = android.view.Gravity.CENTER
+        setTypeface(typeface, Typeface.BOLD); setTextColor(accent)
+        setPadding(dp(8), dp(10), dp(8), dp(10)); setBackgroundColor(0x22888888)
+    }
+
+    /** Son 7 günde her aracın çağrı sayısı. Hiç çağrılmayanlar kırmızı. Konuşma içeriği tutulmaz. */
+    private fun buildFeatures(box: LinearLayout) {
+        val rows = FeatureLog.rows(7)
+        val errors = FeatureLog.errorCounts(7)
+        val ch = FeatureLog.channelCounts(7)
+        box.addView(text("Son 7 gün: hangi araç kaç kez çağrıldı", 18f, bold = true).apply { setPadding(0, dp(12), 0, dp(4)) })
+        box.addView(text(
+            "Sesli ${ch[FeatureLog.VOICE] ?: 0} · yazılı ${ch[FeatureLog.TEXT] ?: 0} araç çağrısı. " +
+                "Kırmızı = bu hafta hiç kullanılmadı. Yalnızca araç adı ve sayı tutulur, konuşma içeriği tutulmaz. " +
+                "Karar için en az iki haftalık veri bekle.", 12f, dim = true
+        ).apply { setPadding(0, 0, 0, dp(8)) })
+        if (rows.isEmpty()) {
+            box.addView(text("Henüz kayıt yok. Jarvis ile bir kez konuşunca araç listesi burada görünür.", 14f))
+            return
+        }
+        val max = rows.maxOf { it.second }.coerceAtLeast(1)
+        rows.forEach { (name, n) ->
+            val e = errors[name] ?: 0
+            val dead = n == 0
+            box.addView(text(
+                "$name · $n" + (if (e > 0) " ($e hatalı)" else "") + (if (dead) " · hiç çağrılmadı" else ""), 14f, bold = dead
+            ).apply { if (dead) setTextColor(Color.parseColor("#D32F2F")) })
+            box.addView(bar(n.toFloat() / max, n.toString(), if (dead) Color.parseColor("#D32F2F") else accent)
+                .apply { setPadding(0, 0, 0, dp(4)) })
+        }
+    }
+
+    private fun bar(frac: Float, label: String, color: Int = accent): View {
         val frame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(22))
             setBackgroundColor(0x22888888)
         }
-        val fill = View(this).apply { setBackgroundColor(accent) }
+        val fill = View(this).apply { setBackgroundColor(color) }
         frame.addView(fill, FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT))
         frame.post {
             fill.layoutParams = FrameLayout.LayoutParams((frame.width * frac.coerceIn(0.02f, 1f)).toInt(), FrameLayout.LayoutParams.MATCH_PARENT)
