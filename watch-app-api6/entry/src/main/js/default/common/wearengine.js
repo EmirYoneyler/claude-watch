@@ -226,7 +226,8 @@ var P2pClient = (function() {
             isFileType: true,
             name: data.file,
             mode: "",
-            mode2: ""
+            mode2: "",
+            raw: data
           };
           receiver.onReceiveMessage(fileObj);
           console.info("receive file name:" + fileObj.name);

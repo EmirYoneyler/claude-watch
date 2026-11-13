@@ -117,7 +117,7 @@ export default {
             },
             onReceiveMessage: function (data) {
                 if (data && data.isFileType) {
-                    that.showPhoto(String(data.name));
+                    that.showPhoto(data);
                     return;
                 }
                 that.handleMessage(String(data));
@@ -197,11 +197,24 @@ export default {
         }
     },
 
-    showPhoto(name) {
-        // Wear Engine dosyayı uygulamanın kendi klasörüne koyar; ad yolsuz gelirse başına ekle
-        var src = name.indexOf('://') > 0 ? name : 'internal://app/' + name;
-        this.photoSrc = src;
-        this.photoName = name;
+    showPhoto(data) {
+        // Gelen dosya bilgisinin tamamını göster (yolunu henüz bilmiyoruz)
+        var info = '';
+        try {
+            info = JSON.stringify(data);
+        } catch (e) {
+            info = String(data);
+        }
+        var name = data && data.name ? String(data.name) : '';
+        if (name) {
+            this.photoSrc = name.indexOf('://') > 0 ? name : 'internal://app/' + name;
+        }
+        // Ekranda satır satır göster
+        var shown = '';
+        for (var i = 0; i < info.length && i < 240; i += 22) {
+            shown += info.substring(i, i + 22) + '\n';
+        }
+        this.photoName = shown;
         this.setMode('photo');
     },
 
