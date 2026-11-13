@@ -57,12 +57,10 @@ object Config {
     // ---- Saat uygulaması (Wear Engine) ----
     const val WATCH_PKG = "com.emir.claudewatch"
     /**
-     * Saat uygulamasının parmak izi: "<bundleName>_<imza sertifikasının açık anahtarı, base64>".
-     * Huawei'nin belgesi anahtarın hangi biçimde olduğunu net söylemiyor; iki aday var
-     * (ham EC noktası ve SubjectPublicKeyInfo). WatchLink gönderim reddedilirse sıradakine geçer.
+     * Saat uygulamasının parmak izi: "<bundleName>_<imza sertifikasındaki açık anahtar (ham EC noktası), base64>".
+     * (Windows sertifika görüntüleyicisindeki "Ortak anahtar" alanının base64'ü.) 13 Kasım'da çift yönlü
+     * çalıştığı doğrulandı. Yanlış parmak izi her iki yönü de keser (saat "Telefona ulaşılamadı" der).
      */
-    val WATCH_FINGERPRINTS = listOf(
-        "com.emir.claudewatch_BDrk5pQ9vbGwD1BN3UhAkfd0XJkof8LovNo4oqZEzGtknp1/sG+mq8LVZAgQDEIhddXPfKhjvALwa5B17AUJArA=",
-        "com.emir.claudewatch_MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOuTmlD29sbAPUE3dSECR93RcmSh/wui82jiipkTMa2SenX+wb6arwtVkCBAMQiF11c98qGO8AvBrkHXsBQkCsA=="
-    )
+    const val WATCH_FINGERPRINT =
+        "com.emir.claudewatch_BDrk5pQ9vbGwD1BN3UhAkfd0XJkof8LovNo4oqZEzGtknp1/sG+mq8LVZAgQDEIhddXPfKhjvALwa5B17AUJArA="
 }
