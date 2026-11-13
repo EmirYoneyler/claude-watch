@@ -167,6 +167,7 @@ object TextChat {
 
     private fun finish(error: Exception?, raw: String, actions: List<String>, sources: List<Pair<String, String>>) {
         busy = false
+        WatchLink.status("Hazır")
         if (error != null) AppLog.log("Claude hatası (yazılı): ${error.message}")
         val reply = raw.replace(Regex("\\[İşlem kaydı:[^\\]]*\\]?"), "").trim()
         if (reply.isEmpty()) {

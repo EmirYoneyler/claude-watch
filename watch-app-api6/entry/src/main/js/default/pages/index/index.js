@@ -10,6 +10,16 @@ var MAX_ROWS = 60;        // saatin belleği küçük: en fazla bu kadar satır 
 
 var client = null;
 
+// Klavye: iki sayfa, 24'er tuş
+var KEY_PAGES = [
+    ['a', 'b', 'c', 'ç', 'd', 'e', 'f', 'g', 'ğ', 'h', 'ı', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'ö', 'p', 'r', 's', 'ş', 't'],
+    ['u', 'ü', 'v', 'y', 'z', 'q', 'w', 'x', '.', ',', '?', '!', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', "'", '-']
+];
+var QUICK = ['Özetle', 'Devam et', 'Daha kısa anlat', 'Beni sonra ara', 'Yeni fikir var mı?', 'Teşekkürler'];
+var MAX_DRAFT = 300;
+var draft = '';
+var keyPage = 0;
+
 function wrapLines(text, maxChars) {
     // Düzenli ifade (regex) yok: eski saatlerin JS motoru derlenmiş regex'i yükleyemeyebiliyor
     var src = String(text);
@@ -50,7 +60,36 @@ export default {
     data: {
         status: 'Baglaniyor...',
         rows: [],
-        asking: false
+        asking: false,
+        chatMode: true,
+        quickMode: false,
+        keysMode: false,
+        draftView: '',
+        pageLabel: '123',
+        k0: '',
+        k1: '',
+        k2: '',
+        k3: '',
+        k4: '',
+        k5: '',
+        k6: '',
+        k7: '',
+        k8: '',
+        k9: '',
+        k10: '',
+        k11: '',
+        k12: '',
+        k13: '',
+        k14: '',
+        k15: '',
+        k16: '',
+        k17: '',
+        k18: '',
+        k19: '',
+        k20: '',
+        k21: '',
+        k22: '',
+        k23: '',
     },
 
     onInit() {
@@ -140,6 +179,145 @@ export default {
             } catch (e) {
             }
         }, 50);
+    },
+
+    // ---------- Sessiz mod: hazır cümleler ve klavye ----------
+
+    setMode(m) {
+        this.chatMode = m === 'chat';
+        this.quickMode = m === 'quick';
+        this.keysMode = m === 'keys';
+        if (m === 'chat') {
+            this.scrollToEnd();
+        }
+    },
+
+    openQuick() { this.setMode('quick'); },
+
+    openKeys() {
+        keyPage = 0;
+        this.showKeys();
+        this.showDraft();
+        this.setMode('keys');
+    },
+
+    backToChat() { this.setMode('chat'); },
+
+    q0() { this.sendText(QUICK[0]); },
+    q1() { this.sendText(QUICK[1]); },
+    q2() { this.sendText(QUICK[2]); },
+    q3() { this.sendText(QUICK[3]); },
+    q4() { this.sendText(QUICK[4]); },
+    q5() { this.sendText(QUICK[5]); },
+
+    showKeys() {
+        var keys = KEY_PAGES[keyPage];
+        this.k0 = keys[0];
+        this.k1 = keys[1];
+        this.k2 = keys[2];
+        this.k3 = keys[3];
+        this.k4 = keys[4];
+        this.k5 = keys[5];
+        this.k6 = keys[6];
+        this.k7 = keys[7];
+        this.k8 = keys[8];
+        this.k9 = keys[9];
+        this.k10 = keys[10];
+        this.k11 = keys[11];
+        this.k12 = keys[12];
+        this.k13 = keys[13];
+        this.k14 = keys[14];
+        this.k15 = keys[15];
+        this.k16 = keys[16];
+        this.k17 = keys[17];
+        this.k18 = keys[18];
+        this.k19 = keys[19];
+        this.k20 = keys[20];
+        this.k21 = keys[21];
+        this.k22 = keys[22];
+        this.k23 = keys[23];
+        this.pageLabel = keyPage === 0 ? '123' : 'abc';
+    },
+
+    showDraft() {
+        // Sadece son kısmı göster; ekran dar
+        var v = draft.length > 15 ? '..' + draft.substring(draft.length - 14) : draft;
+        this.draftView = v.length ? v + '|' : '|';
+    },
+
+    k0() { this.press(0); },
+    k1() { this.press(1); },
+    k2() { this.press(2); },
+    k3() { this.press(3); },
+    k4() { this.press(4); },
+    k5() { this.press(5); },
+    k6() { this.press(6); },
+    k7() { this.press(7); },
+    k8() { this.press(8); },
+    k9() { this.press(9); },
+    k10() { this.press(10); },
+    k11() { this.press(11); },
+    k12() { this.press(12); },
+    k13() { this.press(13); },
+    k14() { this.press(14); },
+    k15() { this.press(15); },
+    k16() { this.press(16); },
+    k17() { this.press(17); },
+    k18() { this.press(18); },
+    k19() { this.press(19); },
+    k20() { this.press(20); },
+    k21() { this.press(21); },
+    k22() { this.press(22); },
+    k23() { this.press(23); },
+
+    press(i) {
+        if (draft.length >= MAX_DRAFT) {
+            return;
+        }
+        draft += KEY_PAGES[keyPage][i];
+        this.showDraft();
+    },
+
+    nextPage() {
+        keyPage = (keyPage + 1) % KEY_PAGES.length;
+        this.showKeys();
+    },
+
+    kSpace() {
+        if (draft.length > 0 && draft.charAt(draft.length - 1) !== ' ') {
+            draft += ' ';
+            this.showDraft();
+        }
+    },
+
+    kDel() {
+        if (draft.length > 0) {
+            draft = draft.substring(0, draft.length - 1);
+            this.showDraft();
+        }
+    },
+
+    kSend() {
+        var t = draft;
+        while (t.length > 0 && t.charAt(t.length - 1) === ' ') {
+            t = t.substring(0, t.length - 1);
+        }
+        if (!t.length) {
+            return;
+        }
+        // İlk harfi büyüt (Türkçe i -> İ)
+        var c = t.charAt(0);
+        var up = c === 'i' ? 'İ' : (c === 'ı' ? 'I' : c.toUpperCase());
+        t = up + t.substring(1);
+        draft = '';
+        this.sendText(t);
+    },
+
+    sendText(text) {
+        // Telefon mesajı sohbete ekler ve "U|..." olarak geri gönderir; balonu o çizer
+        this.status = 'Gonderiliyor...';
+        this.sendToPhone('W|' + text);
+        this.setMode('chat');
     },
 
     onTalk() {

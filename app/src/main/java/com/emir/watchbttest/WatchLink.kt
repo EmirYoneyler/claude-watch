@@ -20,7 +20,7 @@ import com.huawei.wearengine.p2p.SendCallback
  *                     "S|..." durum yazısı, "H|" geçmiş başlıyor (ekranı temizle)
  *                     "Q|..." Claude onay soruyor (saatte Evet / Hayır çıkar)
  *   saat -> telefon:  "HELLO" (uygulama açıldı, geçmişi gönder), "TALK" (Claude'u ara),
- *                     "YES" / "NO" (onay sorusunun cevabı)
+ *                     "YES" / "NO" (onay sorusunun cevabı), "W|..." (saatten yazılan mesaj)
  */
 object WatchLink {
 
@@ -157,6 +157,16 @@ object WatchLink {
     // ---------- Saatten telefona ----------
 
     private fun onMessageFromWatch(text: String) {
+        if (text.startsWith("W|")) {
+            // Saatten yazılı mesaj (hazır cümle ya da saat klavyesi): yazılı sohbete gider
+            val msg = text.substring(2).trim()
+            AppLog.log("Saatten yazı: ${msg.length} karakter")
+            if (msg.isNotEmpty()) {
+                TextChat.send(app, msg)
+                status(if (TextChat.busy) "Claude yazıyor..." else "Hazır")
+            }
+            return
+        }
         AppLog.log("Saatten mesaj: $text")
         when (text) {
             "HELLO" -> sendHistory()
