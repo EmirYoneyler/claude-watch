@@ -61,6 +61,7 @@ object TextChat {
         }
         if (busy) return
         add(true, text)
+        WatchLink.record('U', text)
 
         if (VoiceSession.active) {
             add(false, "Şu an sesli görüşme sürüyor, konuşarak devam edebilirsin.")
@@ -167,6 +168,7 @@ object TextChat {
             val note = if (actions.isEmpty()) "" else "\n[İşlem kaydı: ${actions.joinToString(" | ")}]"
             history.add(JSONObject().put("role", "assistant").put("content", reply + note))
             add(false, reply, sources.distinctBy { it.second }.take(5))
+            WatchLink.record('C', reply)
             // Sohbet ekranı açık değilse cevap bildirim olarak gider; Huawei Health saate iletir.
             if (onChange == null) appRef?.let { Notifier.showReply(it, reply) }
         }

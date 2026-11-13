@@ -56,6 +56,13 @@ object Config {
 
     // ---- Saat uygulaması (Wear Engine) ----
     const val WATCH_PKG = "com.emir.claudewatch"
-    /** Saat uygulaması imzalanınca doldurulacak: "<bundleName>_<açık anahtar>". */
-    const val WATCH_FINGERPRINT = ""
+    /**
+     * Saat uygulamasının parmak izi: "<bundleName>_<imza sertifikasının açık anahtarı, base64>".
+     * Huawei'nin belgesi anahtarın hangi biçimde olduğunu net söylemiyor; iki aday var
+     * (ham EC noktası ve SubjectPublicKeyInfo). WatchLink gönderim reddedilirse sıradakine geçer.
+     */
+    val WATCH_FINGERPRINTS = listOf(
+        "com.emir.claudewatch_BDrk5pQ9vbGwD1BN3UhAkfd0XJkof8LovNo4oqZEzGtknp1/sG+mq8LVZAgQDEIhddXPfKhjvALwa5B17AUJArA=",
+        "com.emir.claudewatch_MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOuTmlD29sbAPUE3dSECR93RcmSh/wui82jiipkTMa2SenX+wb6arwtVkCBAMQiF11c98qGO8AvBrkHXsBQkCsA=="
+    )
 }

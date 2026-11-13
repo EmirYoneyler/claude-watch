@@ -1,4 +1,7 @@
 <div class="container" onswipe="onSwipe">
-    <text class="title">Claude</text>
-    <text class="msg">{{msg}}</text>
+    <text class="status">{{ status }}</text>
+    <text class="who">{{ who }}</text>
+    <text class="body">{{ body }}</text>
+    <text class="pos">{{ pos }}</text>
+    <input type="button" class="talk" value="Konuş" onclick="onTalk" />
 </div>

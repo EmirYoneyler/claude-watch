@@ -32,6 +32,10 @@ object WatchLink {
 
     @Volatile
     private var device: Device? = null
+
+    /** Config.WATCH_FINGERPRINTS içinde şu an denenen aday; çalışan bulununca saklanır. */
+    private var fpIndex = 0
+    private val fpPrefs get() = app.getSharedPreferences("watchlink", Context.MODE_PRIVATE)
     private val history = ArrayDeque<Pair<Char, String>>()
 
     val isConnected: Boolean get() = device != null
@@ -51,9 +55,7 @@ object WatchLink {
     /** İzin ister, bağlı saati bulur ve saatten gelen mesajları dinlemeye başlar. */
     fun connect(context: Context) {
         init(context)
-        if (Config.WATCH_FINGERPRINT.isBlank()) {
-            AppLog.log("Not: saat uygulamasının parmak izi henüz girilmedi (Config.kt). Yine de deneniyor.")
-        }
+        fpIndex = fpPrefs.getInt("fp", 0).coerceIn(0, Config.WATCH_FINGERPRINTS.lastIndex)
         HiWear.getAuthClient(app).requestPermission(object : AuthCallback {
             override fun onOk(granted: Array<out Permission>?) {
                 AppLog.log("Wear Engine izni verildi: ${granted?.joinToString { it.name } ?: "-"}")
@@ -78,7 +80,7 @@ object WatchLink {
                 }
                 val client = HiWear.getP2pClient(app).apply {
                     setPeerPkgName(Config.WATCH_PKG)
-                    setPeerFingerPrint(Config.WATCH_FINGERPRINT)
+                    setPeerFingerPrint(Config.WATCH_FINGERPRINTS[fpIndex])
                 }
                 p2p = client
 
@@ -109,13 +111,23 @@ object WatchLink {
     /** Saatteki durum satırını günceller. */
     fun status(text: String) = send('S', text)
 
-    private fun send(kind: Char, text: String) {
+    private fun send(kind: Char, text: String, retried: Boolean = false) {
         val d = device ?: return
         val c = p2p ?: return
         val msg = Message.Builder().setPayload(truncateUtf8("$kind|$text", MAX_BYTES)).build()
         c.send(d, msg, object : SendCallback {
             override fun onSendResult(resultCode: Int) {
-                if (resultCode != SEND_OK) AppLog.log("Saate gönderim sonucu: $resultCode")
+                if (resultCode == SEND_OK) {
+                    fpPrefs.edit().putInt("fp", fpIndex).apply()
+                    return
+                }
+                AppLog.log("Saate gönderim sonucu: $resultCode (parmak izi ${fpIndex + 1}/${Config.WATCH_FINGERPRINTS.size})")
+                // Reddedildiyse sıradaki parmak izi adayıyla bir kez daha dene
+                if (!retried && Config.WATCH_FINGERPRINTS.size > 1) main.post {
+                    fpIndex = (fpIndex + 1) % Config.WATCH_FINGERPRINTS.size
+                    c.setPeerFingerPrint(Config.WATCH_FINGERPRINTS[fpIndex])
+                    send(kind, text, retried = true)
+                }
             }
 
             override fun onSendProgress(progress: Long) {}
