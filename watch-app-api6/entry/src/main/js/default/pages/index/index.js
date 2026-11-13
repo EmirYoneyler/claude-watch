@@ -6,7 +6,7 @@ var PHONE_PKG = 'com.emir.watchbttest';
 // Telefon uygulamasının SHA-256 imza parmak izi (Android Studio: gradlew signingReport, debug)
 var PHONE_FINGERPRINT = 'FF7E4FDEE8DFE9C30C0486359EFE6FF70BF0F115DC870A857161035002C8FEDA';
 
-var LINE_CHARS = 18;      // satır başına en fazla karakter
+var LINE_CHARS = 17;      // satır başına en fazla karakter
 var LINES_PER_PAGE = 5;   // ekrana sığan satır
 var MAX_PAGES = 30;       // saatin belleği küçük: en fazla bu kadar sayfa tut
 
@@ -51,7 +51,7 @@ function wrapLines(text, maxChars) {
 
 export default {
     data: {
-        status: 'Baglaniyor... (v3)',
+        status: 'Baglaniyor... (v4)',
         who: 'Claude',
         body: 'Konuşmak için\naşağıdaki butona bas',
         pos: '',
