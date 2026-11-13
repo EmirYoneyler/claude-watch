@@ -24,8 +24,9 @@ import kotlin.math.max
  */
 object PhotoToWatch {
 
-    private const val SIZE = 466          // GT 3 Pro ekranı
-    private const val QUALITY = 80
+    // Saatin belleği küçük: 466x466 tam ekran resmi açamıyor olabilir; 320x320 PNG gönderiyoruz
+    // (eski saat uygulamalarında en güvenli biçim PNG).
+    private const val SIZE = 320
 
     fun send(context: Context, uri: Uri) {
         val app = context.applicationContext
@@ -91,8 +92,8 @@ object PhotoToWatch {
         val dir = File(context.cacheDir, "watch-photos").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         // Her seferinde yeni ad: saat aynı adlı eski dosyayı gösterip durmasın
-        val file = File(dir, "photo_${System.currentTimeMillis() / 1000}.jpg")
-        file.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
+        val file = File(dir, "photo_${System.currentTimeMillis() / 1000}.png")
+        file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
         out.recycle()
         return file
     }
