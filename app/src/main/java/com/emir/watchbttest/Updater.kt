@@ -93,7 +93,11 @@ object Updater {
      * Özel repodaki sürüm dosyası: GitHub önce geçici bir indirme adresine yönlendirir. O adrese
      * yetki başlığı gönderilmemeli, bu yüzden yönlendirmeyi elle izliyoruz.
      */
-    private fun download(context: Context, assetId: Long): File {
+    private fun download(context: Context, assetId: Long): File =
+        downloadAsset(assetId, File(File(context.cacheDir, "updates").apply { mkdirs() }, "claude-watch.apk"))
+
+    /** Bir sürüm dosyasını (asset) indirir; özel repoda yönlendirme elle izlenir. */
+    fun downloadAsset(assetId: Long, out: File): File {
         val api = (URL("https://api.github.com/repos/${Config.UPDATE_REPO}/releases/assets/$assetId")
             .openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
@@ -113,8 +117,7 @@ object Updater {
             }
         } else api
         if (conn.responseCode !in 200..299) error("indirme hatası ${conn.responseCode}")
-        val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val out = File(dir, "claude-watch.apk")
+        out.parentFile?.mkdirs()
         conn.inputStream.use { input -> out.outputStream().use { input.copyTo(it) } }
         conn.disconnect()
         return out

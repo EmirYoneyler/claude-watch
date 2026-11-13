@@ -136,6 +136,7 @@ class MainActivity : AppCompatActivity() {
 
         section(root, "Güncelleme")
         button(root, "⬆️ Güncellemeleri kontrol et (sürüm ${BuildConfig.VERSION_CODE})") { Updater.checkAndInstall(this) }
+        button(root, "⌚ Saat uygulamasını indir (haps klasörüne)") { WatchAppDownloader.download(this) }
 
         section(root, "Ses")
         button(root, "🔇 Telefonun sesi gitti mi? Düzelt") { VoiceSession.fixStuckAudio(this) }

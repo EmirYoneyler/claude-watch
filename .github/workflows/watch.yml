@@ -1,0 +1,99 @@
+name: Saat uygulamasini derle
+
+# watch-app-api6 (GT 3 Pro, API 6) değişince saat uygulamasını hmlwsdk ile derler, imzalar ve
+# "watch-v<numara>" adlı bir sürüm olarak yayınlar. Telefon uygulamasındaki
+# "Saat uygulamasını indir" butonu bu dosyayı telefonun /sdcard/haps klasörüne indirir.
+#
+# Gerekli gizli bilgiler (Settings -> Secrets and variables -> Actions):
+#   WATCH_P12_B64       - claudewatch.p12 dosyasının base64 hali
+#   WATCH_P12_PASSWORD  - p12 şifresi
+#   WATCH_P7B_B64       - AGC debug profilinin (.p7b) base64 hali
+# Biri eksikse uygulama yine derlenir (hata var mı görülür) ama imzalanmaz ve yayınlanmaz.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "watch-app-api6/**"
+      - ".github/workflows/watch.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: watch-build
+  cancel-in-progress: true
+
+env:
+  # Denenmiş sürümler; güncellerken saatte tekrar dene
+  HMLWSDK_REF: 725d53f7d793b7677b4a880c041eca6105dde853
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: hmlwsdk kur
+        run: |
+          git clone https://github.com/kqakqakqa/hmlwsdk.git "$RUNNER_TEMP/hmlwsdk"
+          cd "$RUNNER_TEMP/hmlwsdk"
+          git checkout "$HMLWSDK_REF"
+          git submodule update --init --recursive
+          npm install --no-audit --no-fund
+          cd src/ace-loader && npm install --no-audit --no-fund
+
+      - name: Imza dosyalarini yerlestir
+        id: sign
+        env:
+          WATCH_P12_B64: ${{ secrets.WATCH_P12_B64 }}
+          WATCH_P12_PASSWORD: ${{ secrets.WATCH_P12_PASSWORD }}
+          WATCH_P7B_B64: ${{ secrets.WATCH_P7B_B64 }}
+        run: |
+          if [ -z "$WATCH_P12_B64" ] || [ -z "$WATCH_P12_PASSWORD" ] || [ -z "$WATCH_P7B_B64" ]; then
+            echo "::warning::Saat imza bilgilerinden biri eksik; derlenecek ama imzalanmayacak."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cd watch-app-api6/cert
+          echo "$WATCH_P12_B64" | base64 -d > claudewatch.p12
+          echo "$WATCH_P7B_B64" | base64 -d > profile.p7b
+          # Şifre loglara düşmesin diye dosyaya node ile yazılıyor
+          node -e '
+            const fs = require("fs");
+            const cfg = { p12: "claudewatch.p12", password: process.env.WATCH_P12_PASSWORD,
+                          p7b: "profile.p7b", certPath: "../huawei-chain-dre.pem" };
+            fs.writeFileSync("signing.config.js", "export default " + JSON.stringify(cfg, null, 2) + ";\n");
+          '
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Derle
+        working-directory: watch-app-api6
+        run: node "$RUNNER_TEMP/hmlwsdk/bin/hmlwsdk.js" build
+
+      - name: Imza dosyalarini sil
+        if: always()
+        run: rm -f watch-app-api6/cert/claudewatch.p12 watch-app-api6/cert/profile.p7b watch-app-api6/cert/signing.config.js
+
+      - name: Surumu yayinla
+        if: steps.sign.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          HAP=watch-app-api6/build/com.emir.claudewatch-signed.hap
+          test -f "$HAP"
+          cp "$HAP" claudewatch.hap
+          TAG="watch-v${GITHUB_RUN_NUMBER}"
+          MSG="$(git log -1 --format=%s)"
+          # --latest=false: telefon uygulamasının güncelleyicisi "latest" sürüme bakıyor, karışmasın
+          gh release create "$TAG" claudewatch.hap --title "Saat ${GITHUB_RUN_NUMBER}" --notes "$MSG" --latest=false
+          # Eski saat sürümlerini temizle (son 5 kalsın)
+          gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("watch-v"))][5:][].tagName' | while read -r t; do
+            gh release delete "$t" --yes --cleanup-tag || true
+          done
