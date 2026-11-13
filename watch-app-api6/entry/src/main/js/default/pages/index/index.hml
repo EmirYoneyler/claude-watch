@@ -49,36 +49,36 @@
         <text class="draft">{{ draftView }}</text>
         <div class="keys">
             <div class="keyrow">
-                <text class="key" onclick="k0">{{ k0 }}</text>
-                <text class="key" onclick="k1">{{ k1 }}</text>
-                <text class="key" onclick="k2">{{ k2 }}</text>
-                <text class="key" onclick="k3">{{ k3 }}</text>
-                <text class="key" onclick="k4">{{ k4 }}</text>
-                <text class="key" onclick="k5">{{ k5 }}</text>
+                <text class="key" onclick="k0">{{ t0 }}</text>
+                <text class="key" onclick="k1">{{ t1 }}</text>
+                <text class="key" onclick="k2">{{ t2 }}</text>
+                <text class="key" onclick="k3">{{ t3 }}</text>
+                <text class="key" onclick="k4">{{ t4 }}</text>
+                <text class="key" onclick="k5">{{ t5 }}</text>
             </div>
             <div class="keyrow">
-                <text class="key" onclick="k6">{{ k6 }}</text>
-                <text class="key" onclick="k7">{{ k7 }}</text>
-                <text class="key" onclick="k8">{{ k8 }}</text>
-                <text class="key" onclick="k9">{{ k9 }}</text>
-                <text class="key" onclick="k10">{{ k10 }}</text>
-                <text class="key" onclick="k11">{{ k11 }}</text>
+                <text class="key" onclick="k6">{{ t6 }}</text>
+                <text class="key" onclick="k7">{{ t7 }}</text>
+                <text class="key" onclick="k8">{{ t8 }}</text>
+                <text class="key" onclick="k9">{{ t9 }}</text>
+                <text class="key" onclick="k10">{{ t10 }}</text>
+                <text class="key" onclick="k11">{{ t11 }}</text>
             </div>
             <div class="keyrow">
-                <text class="key" onclick="k12">{{ k12 }}</text>
-                <text class="key" onclick="k13">{{ k13 }}</text>
-                <text class="key" onclick="k14">{{ k14 }}</text>
-                <text class="key" onclick="k15">{{ k15 }}</text>
-                <text class="key" onclick="k16">{{ k16 }}</text>
-                <text class="key" onclick="k17">{{ k17 }}</text>
+                <text class="key" onclick="k12">{{ t12 }}</text>
+                <text class="key" onclick="k13">{{ t13 }}</text>
+                <text class="key" onclick="k14">{{ t14 }}</text>
+                <text class="key" onclick="k15">{{ t15 }}</text>
+                <text class="key" onclick="k16">{{ t16 }}</text>
+                <text class="key" onclick="k17">{{ t17 }}</text>
             </div>
             <div class="keyrow">
-                <text class="key" onclick="k18">{{ k18 }}</text>
-                <text class="key" onclick="k19">{{ k19 }}</text>
-                <text class="key" onclick="k20">{{ k20 }}</text>
-                <text class="key" onclick="k21">{{ k21 }}</text>
-                <text class="key" onclick="k22">{{ k22 }}</text>
-                <text class="key" onclick="k23">{{ k23 }}</text>
+                <text class="key" onclick="k18">{{ t18 }}</text>
+                <text class="key" onclick="k19">{{ t19 }}</text>
+                <text class="key" onclick="k20">{{ t20 }}</text>
+                <text class="key" onclick="k21">{{ t21 }}</text>
+                <text class="key" onclick="k22">{{ t22 }}</text>
+                <text class="key" onclick="k23">{{ t23 }}</text>
             </div>
             <div class="keyrow">
                 <text class="ctl" onclick="nextPage">{{ pageLabel }}</text>

@@ -66,30 +66,30 @@ export default {
         keysMode: false,
         draftView: '',
         pageLabel: '123',
-        k0: '',
-        k1: '',
-        k2: '',
-        k3: '',
-        k4: '',
-        k5: '',
-        k6: '',
-        k7: '',
-        k8: '',
-        k9: '',
-        k10: '',
-        k11: '',
-        k12: '',
-        k13: '',
-        k14: '',
-        k15: '',
-        k16: '',
-        k17: '',
-        k18: '',
-        k19: '',
-        k20: '',
-        k21: '',
-        k22: '',
-        k23: '',
+        t0: '',
+        t1: '',
+        t2: '',
+        t3: '',
+        t4: '',
+        t5: '',
+        t6: '',
+        t7: '',
+        t8: '',
+        t9: '',
+        t10: '',
+        t11: '',
+        t12: '',
+        t13: '',
+        t14: '',
+        t15: '',
+        t16: '',
+        t17: '',
+        t18: '',
+        t19: '',
+        t20: '',
+        t21: '',
+        t22: '',
+        t23: '',
     },
 
     onInit() {
@@ -212,30 +212,30 @@ export default {
 
     showKeys() {
         var keys = KEY_PAGES[keyPage];
-        this.k0 = keys[0];
-        this.k1 = keys[1];
-        this.k2 = keys[2];
-        this.k3 = keys[3];
-        this.k4 = keys[4];
-        this.k5 = keys[5];
-        this.k6 = keys[6];
-        this.k7 = keys[7];
-        this.k8 = keys[8];
-        this.k9 = keys[9];
-        this.k10 = keys[10];
-        this.k11 = keys[11];
-        this.k12 = keys[12];
-        this.k13 = keys[13];
-        this.k14 = keys[14];
-        this.k15 = keys[15];
-        this.k16 = keys[16];
-        this.k17 = keys[17];
-        this.k18 = keys[18];
-        this.k19 = keys[19];
-        this.k20 = keys[20];
-        this.k21 = keys[21];
-        this.k22 = keys[22];
-        this.k23 = keys[23];
+        this.t0 = keys[0];
+        this.t1 = keys[1];
+        this.t2 = keys[2];
+        this.t3 = keys[3];
+        this.t4 = keys[4];
+        this.t5 = keys[5];
+        this.t6 = keys[6];
+        this.t7 = keys[7];
+        this.t8 = keys[8];
+        this.t9 = keys[9];
+        this.t10 = keys[10];
+        this.t11 = keys[11];
+        this.t12 = keys[12];
+        this.t13 = keys[13];
+        this.t14 = keys[14];
+        this.t15 = keys[15];
+        this.t16 = keys[16];
+        this.t17 = keys[17];
+        this.t18 = keys[18];
+        this.t19 = keys[19];
+        this.t20 = keys[20];
+        this.t21 = keys[21];
+        this.t22 = keys[22];
+        this.t23 = keys[23];
         this.pageLabel = keyPage === 0 ? '123' : 'abc';
     },
 
