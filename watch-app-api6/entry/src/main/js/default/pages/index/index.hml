@@ -16,9 +16,11 @@
             <text if="{{ asking }}" class="btn no" onclick="onNo">Hayır</text>
         </div>
     </div>
-    <div if="{{ photoMode }}" class="screen" onclick="closePhoto">
+    <stack if="{{ photoMode }}" class="screen">
         <image class="photo" src="{{ photoSrc }}"></image>
-    </div>
+        <text class="photo-name">{{ photoName }}</text>
+        <text class="photo-close" onclick="closePhoto">Kapat</text>
+    </stack>
     <div if="{{ quickMode }}" class="screen">
         <text class="status">Hazır cümle seç</text>
         <list class="quick">

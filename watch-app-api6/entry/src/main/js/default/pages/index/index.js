@@ -66,6 +66,7 @@ export default {
         keysMode: false,
         photoMode: false,
         photoSrc: '',
+        photoName: '',
         draftView: '',
         pageLabel: '123',
         t0: '',
@@ -200,7 +201,7 @@ export default {
         // Wear Engine dosyayı uygulamanın kendi klasörüne koyar; ad yolsuz gelirse başına ekle
         var src = name.indexOf('://') > 0 ? name : 'internal://app/' + name;
         this.photoSrc = src;
-        this.status = 'Foto: ' + name;
+        this.photoName = name;
         this.setMode('photo');
     },
 

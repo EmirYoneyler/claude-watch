@@ -198,3 +198,24 @@
     width: 466px;
     height: 466px;
 }
+
+.photo-name {
+    left: 83px;
+    top: 30px;
+    width: 300px;
+    height: 30px;
+    font-size: 22px;
+    color: #8A8A8A;
+    text-align: center;
+}
+
+.photo-close {
+    left: 133px;
+    top: 370px;
+    width: 200px;
+    height: 56px;
+    font-size: 30px;
+    color: #FFFFFF;
+    background-color: #3A3A3C;
+    text-align: center;
+}
