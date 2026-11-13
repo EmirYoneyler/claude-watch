@@ -169,6 +169,24 @@ object WatchLink {
     /** Claude onay soruyor: saatte soru + Evet / Hayır butonları çıkar. */
     fun ask(question: String) = send('Q', question)
 
+    /** Saate bir fotoğraf dosyası gönderir; saat uygulaması gelince tam ekran açar. */
+    fun sendPhoto(file: java.io.File, done: (Boolean, String) -> Unit) {
+        val d = device
+        val c = p2p
+        if (d == null || c == null) {
+            done(false, "Saat bağlı değil")
+            return
+        }
+        val msg = Message.Builder().setPayload(file).build()
+        c.send(d, msg, object : SendCallback {
+            override fun onSendResult(resultCode: Int) {
+                main.post { done(resultCode == SEND_OK, "sonuç $resultCode") }
+            }
+
+            override fun onSendProgress(progress: Long) {}
+        }).addOnFailureListener { e -> main.post { done(false, describe(e)) } }
+    }
+
     private fun send(kind: Char, text: String, retried: Boolean = false) {
         val d = device ?: return
         val c = p2p ?: return

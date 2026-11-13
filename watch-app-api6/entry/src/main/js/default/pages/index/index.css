@@ -192,3 +192,9 @@
     width: 130px;
     background-color: #D97757;
 }
+
+/* ---- Fotoğraf ---- */
+.photo {
+    width: 466px;
+    height: 466px;
+}

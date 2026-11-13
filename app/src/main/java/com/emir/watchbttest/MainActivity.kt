@@ -28,6 +28,11 @@ import com.emir.watchbttest.notifications.NotificationStore
  */
 class MainActivity : AppCompatActivity() {
 
+    /** Galeriden fotoğraf seç -> saate gönder */
+    private val pickPhoto = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri -> if (uri != null) PhotoToWatch.send(this, uri) }
+
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var statusView: TextView
@@ -100,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         button(root, "3. Pil kısıtlamasını kaldır") { requestNoBatteryLimits() }
         button(root, "4. Arka planda uygulama açma izni") { openOverlaySettings() }
         button(root, "5. Saati bağla (ClaudeWatch uygulaması)") { WatchLink.connect(this) }
+        button(root, "📷 Saate foto gönder") { pickPhoto.launch("image/*") }
 
         section(root, "Fikir Avcısı")
         ideaView = TextView(this).apply { textSize = 14f; setPadding(0, 0, 0, dp(4)) }

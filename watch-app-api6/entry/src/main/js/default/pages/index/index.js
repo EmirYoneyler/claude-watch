@@ -64,6 +64,8 @@ export default {
         chatMode: true,
         quickMode: false,
         keysMode: false,
+        photoMode: false,
+        photoSrc: '',
         draftView: '',
         pageLabel: '123',
         t0: '',
@@ -114,6 +116,7 @@ export default {
             },
             onReceiveMessage: function (data) {
                 if (data && data.isFileType) {
+                    that.showPhoto(String(data.name));
                     return;
                 }
                 that.handleMessage(String(data));
@@ -187,9 +190,23 @@ export default {
         this.chatMode = m === 'chat';
         this.quickMode = m === 'quick';
         this.keysMode = m === 'keys';
+        this.photoMode = m === 'photo';
         if (m === 'chat') {
             this.scrollToEnd();
         }
+    },
+
+    showPhoto(name) {
+        // Wear Engine dosyayı uygulamanın kendi klasörüne koyar; ad yolsuz gelirse başına ekle
+        var src = name.indexOf('://') > 0 ? name : 'internal://app/' + name;
+        this.photoSrc = src;
+        this.status = 'Foto: ' + name;
+        this.setMode('photo');
+    },
+
+    closePhoto() {
+        this.photoSrc = '';
+        this.setMode('chat');
     },
 
     openQuick() { this.setMode('quick'); },

@@ -93,6 +93,21 @@
             android:name=".CalendarReminderReceiver"
             android:exported="false" />
 
+        <!-- Galeri -> Paylaş -> "Saate gönder" -->
+        <activity
+            android:name=".ShareToWatchActivity"
+            android:exported="true"
+            android:label="Saate gönder"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ReportActivity"
             android:exported="false"
