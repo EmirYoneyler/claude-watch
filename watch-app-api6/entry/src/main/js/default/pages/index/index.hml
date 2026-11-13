@@ -1,2 +1,4 @@
-<div>
+<div class="container" onswipe="onSwipe">
+    <text class="title">Claude</text>
+    <text class="msg">{{msg}}</text>
 </div>
