@@ -197,9 +197,11 @@ object WatchLink {
                     fpPrefs.edit().putInt("fp", fpIndex).apply()
                     return
                 }
-                AppLog.log("Saate gönderim sonucu: $resultCode (parmak izi ${fpIndex + 1}/${Config.WATCH_FINGERPRINTS.size})")
-                // Reddedildiyse sıradaki parmak izi adayıyla bir kez daha dene
-                if (!retried && Config.WATCH_FINGERPRINTS.size > 1) main.post {
+                AppLog.log("Saate gönderim sonucu: $resultCode (parmak izi ${fpIndex + 1}/${Config.WATCH_FINGERPRINTS.size}). Saatte uygulama açık mı?")
+                // Bir parmak izi daha önce çalıştıysa ona sadık kal: gönderim saat uygulaması kapalıyken de
+                // başarısız olur, bu yüzden başka adaya geçmek doğru parmak izini kaybettiriyordu.
+                // Sıradaki adayı yalnızca hiçbiri henüz çalışmadıysa dene.
+                if (!retried && !fpPrefs.contains("fp") && Config.WATCH_FINGERPRINTS.size > 1) main.post {
                     fpIndex = (fpIndex + 1) % Config.WATCH_FINGERPRINTS.size
                     c.setPeerFingerPrint(Config.WATCH_FINGERPRINTS[fpIndex])
                     send(kind, text, retried = true)
