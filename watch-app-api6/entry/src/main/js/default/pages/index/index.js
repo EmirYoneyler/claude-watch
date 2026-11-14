@@ -228,7 +228,7 @@ export default {
         this.photoName = src;
         this.setMode('photo');
         // Teşhis: dosya gerçekten orada mı, olay neyi söylüyor?
-        var lines = [lastFileEvent.substring(0, 66)];
+        var lines = [];
         var show = function () {
             var t = '';
             for (var i = 0; i < lines.length; i++) {

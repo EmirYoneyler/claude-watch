@@ -26,7 +26,7 @@ object PhotoToWatch {
 
     // Saatin belleği küçük: 466x466 tam ekran resmi açamıyor olabilir; 320x320 PNG gönderiyoruz
     // (eski saat uygulamalarında en güvenli biçim PNG).
-    private const val SIZE = 320
+    private const val SIZE = 160
 
     fun send(context: Context, uri: Uri) {
         val app = context.applicationContext
