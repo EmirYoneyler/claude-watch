@@ -1,3 +1,4 @@
+import file from '@system.file';
 import { P2pClient, Message, Builder } from '../../common/wearengine.js';
 
 // Telefon uygulamasının paket adı
@@ -216,9 +217,33 @@ export default {
     },
 
     openPhoto(src) {
+        var that = this;
         this.photoSrc = src;
-        this.photoName = '';
+        this.photoName = src;
         this.setMode('photo');
+        // Teşhis: uygulama klasöründe gerçekten hangi dosyalar var?
+        try {
+            file.list({
+                uri: photoDir,
+                success: function (data) {
+                    var t = src + '\n';
+                    var list = (data && data.fileList) || [];
+                    for (var i = 0; i < list.length && i < 6; i++) {
+                        var f = list[i];
+                        t += String(f.uri).substring(String(f.uri).lastIndexOf('/') + 1) + ' ' + f.length + '\n';
+                    }
+                    if (!list.length) {
+                        t += '(klasor bos)';
+                    }
+                    that.photoName = t;
+                },
+                fail: function (data, code) {
+                    that.photoName = src + '\nlist hata ' + code;
+                }
+            });
+        } catch (e) {
+            that.photoName = src + '\n' + e;
+        }
     },
 
     closePhoto() {
