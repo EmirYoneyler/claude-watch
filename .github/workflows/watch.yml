@@ -94,6 +94,6 @@ jobs:
           # --latest=false: telefon uygulamasının güncelleyicisi "latest" sürüme bakıyor, karışmasın
           gh release create "$TAG" claudewatch.hap --title "Saat ${GITHUB_RUN_NUMBER}" --notes "$MSG" --latest=false
           # Eski saat sürümlerini temizle (son 5 kalsın)
-          gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("watch-v"))][5:][].tagName' | while read -r t; do
+          gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("watch-v"))] | sort_by(.tagName | ltrimstr("watch-v") | tonumber) | reverse | .[5:][].tagName' | while read -r t; do
             gh release delete "$t" --yes --cleanup-tag || true
           done

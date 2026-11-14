@@ -161,6 +161,9 @@ object WatchLink {
     /** Saatteki durum satırını günceller. */
     fun status(text: String) = send('S', text)
 
+    /** Az önce gönderilen fotoğrafın dosya adı ("P|..."); saat resmi bu adla açar. */
+    fun photoName(name: String) = send('P', name)
+
     /** Claude onay soruyor: saatte soru + Evet / Hayır butonları çıkar. */
     fun ask(question: String) = send('Q', question)
 

@@ -36,8 +36,11 @@ object WatchAppDownloader {
                     return@thread
                 }
                 val releases = JSONArray(res.body)
+                // GitHub listeyi numara sırasıyla vermiyor (watch-v10, watch-v9'dan sonra gelebiliyor):
+                // en büyük numaralı saat sürümünü seç
                 val rel = (0 until releases.length()).map { releases.getJSONObject(it) }
-                    .firstOrNull { it.optString("tag_name").startsWith("watch-v") }
+                    .filter { it.optString("tag_name").startsWith("watch-v") }
+                    .maxByOrNull { it.optString("tag_name").removePrefix("watch-v").toIntOrNull() ?: 0 }
                 if (rel == null) {
                     AppLog.log("Henüz saat sürümü yayınlanmamış (GitHub'da imza bilgileri eklendi mi?).")
                     return@thread

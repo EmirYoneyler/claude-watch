@@ -81,6 +81,6 @@ jobs:
           MSG="$(git log -1 --format=%s)"
           gh release create "v${VERSION_CODE}" claude-watch.apk --title "Surum ${VERSION_CODE}" --notes "$MSG" --latest
           # Eski surumleri temizle (son 10 kalsin; saat surumlerine "watch-v" dokunma)
-          gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("v"))][10:][].tagName' | while read -r t; do
+          gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | test("^v[0-9]+$"))] | sort_by(.tagName | ltrimstr("v") | tonumber) | reverse | .[10:][].tagName' | while read -r t; do
             gh release delete "$t" --yes --cleanup-tag || true
           done

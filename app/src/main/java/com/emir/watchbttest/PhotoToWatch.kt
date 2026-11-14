@@ -42,6 +42,8 @@ object PhotoToWatch {
                 AppLog.log("Saate fotoğraf gönderiliyor (${file.length() / 1024} KB)...")
                 WatchLink.sendPhoto(file) { ok, info ->
                     AppLog.log(if (ok) "Fotoğraf saate gönderildi." else "Fotoğraf gönderilemedi: $info")
+                    // Saat dosya olayında yalnızca klasörü (internal://app/) veriyor; adı ayrıca bildir
+                    if (ok) WatchLink.photoName(file.name)
                     toast(app, if (ok) "Fotoğraf saatte" else "Fotoğraf gönderilemedi")
                 }
             } catch (e: Exception) {

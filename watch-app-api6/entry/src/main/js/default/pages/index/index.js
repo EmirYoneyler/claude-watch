@@ -9,6 +9,8 @@ var LINE_CHARS = 16;      // balon satırı başına en fazla karakter
 var MAX_ROWS = 60;        // saatin belleği küçük: en fazla bu kadar satır tut
 
 var client = null;
+var PHOTO_DIR = 'internal://app/';
+var photoDir = PHOTO_DIR;
 
 // Klavye: iki sayfa, 24'er tuş
 var KEY_PAGES = [
@@ -154,6 +156,8 @@ export default {
             // Claude onay soruyor: soruyu göster, Evet / Hayır butonlarını aç
             this.addMessage(false, text);
             this.asking = true;
+        } else if (kind === 'P') {
+            this.openPhoto(photoDir + text);
         } else if (kind === 'S') {
             this.status = text;
         }
@@ -198,23 +202,22 @@ export default {
     },
 
     showPhoto(data) {
-        // Gelen dosya bilgisinin tamamını göster (yolunu henüz bilmiyoruz)
-        var info = '';
-        try {
-            info = JSON.stringify(data);
-        } catch (e) {
-            info = String(data);
-        }
+        // Dosya olayı: Wear Engine çoğu zaman yalnızca klasörü verir (internal://app/).
+        // Dosyanın adı telefondan ayrıca "P|ad" mesajıyla gelir.
         var name = data && data.name ? String(data.name) : '';
-        if (name) {
-            this.photoSrc = name.indexOf('://') > 0 ? name : 'internal://app/' + name;
+        if (name && name.charAt(name.length - 1) !== '/' && name.indexOf('.') > 0) {
+            this.openPhoto(name.indexOf('://') > 0 ? name : PHOTO_DIR + name);
+            return;
         }
-        // Ekranda satır satır göster
-        var shown = '';
-        for (var i = 0; i < info.length && i < 240; i += 22) {
-            shown += info.substring(i, i + 22) + '\n';
+        if (name && name.charAt(name.length - 1) === '/') {
+            photoDir = name;
         }
-        this.photoName = shown;
+        this.status = 'Foto geliyor...';
+    },
+
+    openPhoto(src) {
+        this.photoSrc = src;
+        this.photoName = '';
         this.setMode('photo');
     },
 
