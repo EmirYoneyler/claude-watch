@@ -75,7 +75,19 @@ jobs:
 
       - name: Derle
         working-directory: watch-app-api6
-        run: node "$RUNNER_TEMP/hmlwsdk/bin/hmlwsdk.js" build
+        env:
+          SIGNED: ${{ steps.sign.outputs.signed }}
+        run: |
+          # hmlwsdk'nin ECDSA imzası ara sıra geçersiz çıkıyor (saat: "30. Failed to verify signature").
+          # İmzalıysa doğrula; geçersizse yeniden derle/imzala (her seferinde yeni imza üretilir).
+          for try in 1 2 3 4 5; do
+            node "$RUNNER_TEMP/hmlwsdk/bin/hmlwsdk.js" build
+            if [ "$SIGNED" != "true" ]; then exit 0; fi
+            if python3 tools/verify_sig.py build/com.emir.claudewatch-signed.hap; then exit 0; fi
+            echo "::warning::İmza geçersiz çıktı, yeniden imzalanıyor (deneme $try)"
+          done
+          echo "::error::5 denemede geçerli imza üretilemedi"
+          exit 1
 
       - name: Imza dosyalarini sil
         if: always()
