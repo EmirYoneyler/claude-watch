@@ -15,20 +15,36 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
+import java.util.Calendar
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
-import kotlin.math.min
+import kotlin.math.max
 
 /**
- * Telefondaki bir fotoğrafı saat ekranına göre (466x466) küçültüp ortalar ve Wear Engine ile
- * saate gönderir. Saat uygulaması dosya gelince tam ekran gösterir.
+ * Telefondan saate fotoğraf.
+ *
+ * - Gönderilen fotoğraflar telefonda saklanır (son [KEEP] tane, en uzun kenar [STORE_MAX]); saatin
+ *   depolaması küçük, saatte yalnızca ekrandaki görüntü durur.
+ * - Saat zoom/kaydırma isteyince ("VIEW|id|zoom|cx|cy") telefon o bölgeyi keskin olarak yeniden
+ *   çizip gönderir; saatin belleği büyük resmi tutmaya yetmiyor.
+ * - Saat (lite wearable) PNG/JPEG çizemiyor; kendi ham resim biçimini (.bin) istiyor:
+ *   u32 LE 256 (ARGB8888) | u32 LE genişlik + (yükseklik << 16) | piksel başına B,G,R,A
+ *   (ace-loader lite-image2bin.js ile aynı). 320x320 ≈ 400 KB, Bluetooth'ta birkaç saniye.
+ *
+ * Saate giden: "P|dosya|id|zoom|cx|cy" (dosya internal://app/ altına iner), "G|id~etiket;..."
  */
 object PhotoToWatch {
 
-    // Saat (lite wearable) PNG/JPEG dosyasını çizemiyor; kendi ham resim biçimini (.bin) istiyor:
-    //   u32 LE 256 (ARGB8888) | u32 LE genişlik + (yükseklik << 16) | piksel başına B,G,R,A
-    // (ace-loader lite-image2bin.js ile aynı). 320x320 ≈ 400 KB, Bluetooth'ta birkaç saniye.
-    private const val SIZE = 320
+    private const val SIZE = 320          // saatte gösterilen kare
+    private const val STORE_MAX = 1600    // telefonda saklanan kopyanın en uzun kenarı
+    private const val KEEP = 12           // saklanan son fotoğraf sayısı
+    private val MONTHS = arrayOf("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
 
+    private val busy = AtomicBoolean(false)
+    @Volatile private var pending: IntArray? = null     // meşgulken gelen son görünüm isteği
+    @Volatile private var pendingId: Long = 0
+
+    /** Telefondan (buton / paylaş): fotoğrafı sakla ve saate tam halini gönder. */
     fun send(context: Context, uri: Uri) {
         val app = context.applicationContext
         if (!WatchLink.isConnected) {
@@ -37,16 +53,10 @@ object PhotoToWatch {
             return
         }
         toast(app, "Fotoğraf saate gönderiliyor...")
-        thread(name = "photo-to-watch") {
+        thread(name = "photo-store") {
             try {
-                val file = prepare(app, uri)
-                AppLog.log("Saate fotoğraf gönderiliyor (${file.length() / 1024} KB)...")
-                WatchLink.sendPhoto(file) { ok, info ->
-                    AppLog.log(if (ok) "Fotoğraf saate gönderildi." else "Fotoğraf gönderilemedi: $info")
-                    // Saat dosya olayında yalnızca klasörü (internal://app/) veriyor; adı ayrıca bildir
-                    if (ok) WatchLink.photoName(file.name)
-                    toast(app, if (ok) "Fotoğraf saatte" else "Fotoğraf gönderilemedi")
-                }
+                val id = store(app, uri)
+                render(app, id, 1, 50, 50)
             } catch (e: Exception) {
                 AppLog.log("Fotoğraf hazırlanamadı: ${e.message}")
                 toast(app, "Fotoğraf açılamadı")
@@ -54,13 +64,48 @@ object PhotoToWatch {
         }
     }
 
-    /** Fotoğrafı döndürür (EXIF), kare içine sığdırır, saatin ham resim biçiminde kaydeder. */
-    private fun prepare(context: Context, uri: Uri): File {
+    /** Saatten: "VIEW|id|zoom|cx|cy" (cx, cy: 0..100, fotoğrafın yüzdesi). */
+    fun view(context: Context, msg: String) {
+        val p = msg.split("|")
+        val id = p.getOrNull(1)?.toLongOrNull() ?: return
+        val zoom = (p.getOrNull(2)?.toIntOrNull() ?: 1).coerceIn(1, 8)
+        val cx = (p.getOrNull(3)?.toIntOrNull() ?: 50).coerceIn(0, 100)
+        val cy = (p.getOrNull(4)?.toIntOrNull() ?: 50).coerceIn(0, 100)
+        thread(name = "photo-view") { render(context.applicationContext, id, zoom, cx, cy) }
+    }
+
+    /** Saatten: "GALLERY" -> son fotoğrafların listesi. */
+    fun sendGallery(context: Context) {
+        val items = galleryFiles(context).joinToString(";") { f ->
+            val id = f.nameWithoutExtension.toLong()
+            "$id~${label(id)}"
+        }
+        WatchLink.gallery(items)
+    }
+
+    private fun galleryDir(context: Context) = File(context.filesDir, "watch-gallery").apply { mkdirs() }
+
+    /** En yeni önce. */
+    private fun galleryFiles(context: Context): List<File> =
+        (galleryDir(context).listFiles() ?: emptyArray())
+            .filter { it.extension == "jpg" && it.nameWithoutExtension.toLongOrNull() != null }
+            .sortedByDescending { it.nameWithoutExtension.toLong() }
+
+    private fun label(id: Long): String {
+        val c = Calendar.getInstance().apply { timeInMillis = id }
+        return "%d %s %02d:%02d".format(
+            c.get(Calendar.DAY_OF_MONTH), MONTHS[c.get(Calendar.MONTH)],
+            c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE)
+        )
+    }
+
+    /** Fotoğrafı döndürüp (EXIF) küçültür ve galeriye JPEG olarak kaydeder; kimliğini döndürür. */
+    private fun store(context: Context, uri: Uri): Long {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= SIZE || bounds.outHeight / (sample * 2) >= SIZE) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= STORE_MAX) sample *= 2
         val raw = resolver.openInputStream(uri).use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: error("resim çözülemedi")
@@ -77,29 +122,81 @@ object PhotoToWatch {
         } catch (e: Exception) {
             0f
         }
+        var bmp = if (rotation != 0f) {
+            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(rotation) }, true)
+                .also { if (it !== raw) raw.recycle() }
+        } else raw
+        val longSide = max(bmp.width, bmp.height)
+        if (longSide > STORE_MAX) {
+            val k = STORE_MAX.toFloat() / longSide
+            bmp = Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt(), (bmp.height * k).toInt(), true)
+        }
+        val id = System.currentTimeMillis()
+        File(galleryDir(context), "$id.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        bmp.recycle()
+        galleryFiles(context).drop(KEEP).forEach { it.delete() }
+        return id
+    }
 
-        val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        canvas.drawColor(Color.BLACK)
-        val m = Matrix()
-        val w = if (rotation % 180f == 0f) raw.width else raw.height
-        val h = if (rotation % 180f == 0f) raw.height else raw.width
-        // Kırpmadan sığdır: dikey ekran görüntüleri (harita vb.) bütün görünsün, kenarlar siyah kalır
-        val scale = min(SIZE.toFloat() / w, SIZE.toFloat() / h)
-        m.postTranslate(-raw.width / 2f, -raw.height / 2f)
-        m.postRotate(rotation)
-        m.postScale(scale, scale)
-        m.postTranslate(SIZE / 2f, SIZE / 2f)
-        canvas.drawBitmap(raw, m, Paint(Paint.FILTER_BITMAP_FLAG))
-        raw.recycle()
+    /**
+     * Saklanan fotoğrafın bir bölgesini SIZE x SIZE olarak çizip saate gönderir.
+     * zoom 1: fotoğrafın tamamı kareye sığdırılır; zoom z: en uzun kenarın 1/z'si kadar bir kare,
+     * merkezi (cx%, cy%).
+     */
+    private fun render(context: Context, id: Long, zoom: Int, cx: Int, cy: Int) {
+        if (!busy.compareAndSet(false, true)) {
+            pending = intArrayOf(zoom, cx, cy)
+            pendingId = id
+            return
+        }
+        try {
+            val src = File(galleryDir(context), "$id.jpg")
+            if (!src.exists()) {
+                WatchLink.status("Fotoğraf telefonda yok")
+                return
+            }
+            val img = BitmapFactory.decodeFile(src.path) ?: error("resim çözülemedi")
+            val side = max(img.width, img.height) / zoom.toFloat()
+            val scale = SIZE / side
+            val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            canvas.drawColor(Color.BLACK)
+            val m = Matrix()
+            m.postTranslate(-img.width * cx / 100f, -img.height * cy / 100f)
+            m.postScale(scale, scale)
+            m.postTranslate(SIZE / 2f, SIZE / 2f)
+            canvas.drawBitmap(img, m, Paint(Paint.FILTER_BITMAP_FLAG))
+            img.recycle()
 
-        val dir = File(context.cacheDir, "watch-photos").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        // Her seferinde yeni ad: saat aynı adlı eski dosyayı gösterip durmasın
-        val file = File(dir, "photo_${System.currentTimeMillis() / 1000}.bin")
-        file.writeBytes(toLiteBin(out))
-        out.recycle()
-        return file
+            val dir = File(context.cacheDir, "watch-photos").apply { mkdirs() }
+            dir.listFiles()?.forEach { it.delete() }
+            // Her seferinde yeni ad: saat aynı adlı eski dosyayı gösterip durmasın
+            val file = File(dir, "p${System.currentTimeMillis() % 100000000}.bin")
+            file.writeBytes(toLiteBin(out))
+            out.recycle()
+
+            AppLog.log("Saate fotoğraf gönderiliyor (${file.length() / 1024} KB, zoom ${zoom}x)...")
+            val done = java.util.concurrent.CountDownLatch(1)
+            WatchLink.sendPhoto(file) { ok, info ->
+                if (ok) {
+                    WatchLink.photoName("${file.name}|$id|$zoom|$cx|$cy")
+                } else {
+                    AppLog.log("Fotoğraf gönderilemedi: $info")
+                    if (zoom == 1) toast(context, "Fotoğraf gönderilemedi")
+                }
+                done.countDown()
+            }
+            done.await(60, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            AppLog.log("Fotoğraf çizilemedi: ${e.message}")
+        } finally {
+            busy.set(false)
+            val next = pending
+            if (next != null) {
+                pending = null
+                render(context, pendingId, next[0], next[1], next[2])
+            }
+        }
     }
 
     /** Bitmap -> saatin ham resim biçimi (8 B başlık + BGRA). */

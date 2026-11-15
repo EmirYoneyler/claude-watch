@@ -77,14 +77,21 @@
 }
 
 .talk {
-    width: 150px;
+    width: 110px;
     background-color: #D97757;
 }
 
 .write {
-    width: 130px;
-    margin-left: 12px;
+    width: 90px;
+    margin-left: 8px;
     background-color: #3A3A3C;
+}
+
+.menu {
+    width: 90px;
+    margin-left: 8px;
+    background-color: #1C1C1E;
+    color: #8A8A8A;
 }
 
 .yes {
@@ -194,22 +201,144 @@
 }
 
 /* ---- Fotoğraf ---- */
+/* ---- Fotoğraf ---- */
 .photo {
     left: 73px;
-    top: 50px;
+    top: 40px;
     width: 320px;
     height: 320px;
 }
 
+.photo-info {
+    left: 133px;
+    top: 4px;
+    width: 200px;
+    height: 30px;
+    font-size: 22px;
+    color: #8A8A8A;
+    text-align: center;
+}
 
-
-.photo-close {
-    left: 153px;
-    top: 380px;
-    width: 160px;
+.photo-bar {
+    left: 93px;
+    top: 368px;
+    width: 280px;
     height: 56px;
-    font-size: 30px;
+    flex-direction: row;
+    justify-content: center;
+}
+
+.pbtn {
+    width: 64px;
+    height: 56px;
+    margin-left: 4px;
+    margin-right: 4px;
+    font-size: 38px;
     color: #FFFFFF;
     background-color: #3A3A3C;
+    text-align: center;
+}
+
+.pclose {
+    width: 120px;
+    font-size: 30px;
+}
+
+/* ---- Karşılama ---- */
+.home-logo {
+    width: 120px;
+    height: 120px;
+    margin-top: 50px;
+}
+
+.home-from {
+    width: 200px;
+    height: 34px;
+    margin-top: 6px;
+    font-size: 22px;
+    color: #D97757;
+    text-align: center;
+}
+
+.home-hello {
+    width: 380px;
+    height: 50px;
+    font-size: 38px;
+    color: #FFFFFF;
+    text-align: center;
+}
+
+.home-sub {
+    width: 340px;
+    height: 80px;
+    margin-top: 8px;
+    font-size: 22px;
+    color: #B0B0B0;
+    text-align: center;
+}
+
+.home-hint {
+    width: 220px;
+    height: 30px;
+    margin-top: 30px;
+    font-size: 22px;
+    color: #5A5A5A;
+    text-align: center;
+}
+
+/* ---- Menü ---- */
+.menu-title {
+    width: 320px;
+    height: 40px;
+    margin-top: 56px;
+    font-size: 30px;
+    color: #FFFFFF;
+    text-align: center;
+}
+
+.tiles {
+    width: 320px;
+    height: 120px;
+    margin-top: 12px;
+    flex-direction: row;
+    justify-content: center;
+}
+
+.tile {
+    width: 150px;
+    height: 120px;
+    margin-left: 5px;
+    margin-right: 5px;
+    font-size: 30px;
+    color: #FFFFFF;
+    text-align: center;
+}
+
+.t-chat { background-color: #D97757; }
+.t-write { background-color: #3A3A3C; }
+.t-talk { background-color: #2E6B4F; }
+.t-photo { background-color: #3B4E7A; }
+
+.menu-hint {
+    width: 300px;
+    height: 30px;
+    margin-top: 14px;
+    font-size: 22px;
+    color: #8A8A8A;
+    text-align: center;
+}
+
+/* ---- Galeri ---- */
+.gitem {
+    width: 340px;
+    height: 62px;
+}
+
+.gtext {
+    width: 340px;
+    height: 54px;
+    font-size: 30px;
+    color: #FFFFFF;
+    background-color: #2C2C2E;
     text-align: center;
 }

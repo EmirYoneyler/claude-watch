@@ -13,6 +13,13 @@ var client = null;
 var PHOTO_DIR = 'internal://app/';
 var photoDir = PHOTO_DIR;
 var lastPhoto = '';
+// Fotoğraf görünümü (telefon bu bölgeyi çizip gönderiyor)
+var photoId = '';
+var zoom = 1;
+var cx = 50;
+var cy = 50;
+var photoBack = 'chat';
+var galleryIds = [];
 
 // Klavye: iki sayfa, 24'er tuş
 var KEY_PAGES = [
@@ -23,6 +30,18 @@ var QUICK = ['Özetle', 'Devam et', 'Daha kısa anlat', 'Beni sonra ara', 'Yeni 
 var MAX_DRAFT = 300;
 var draft = '';
 var keyPage = 0;
+
+function greetingText() {
+    var h = new Date().getHours();
+    if (h >= 5 && h < 11) return 'Günaydın Emir';
+    if (h >= 11 && h < 17) return 'Merhaba Emir';
+    if (h >= 17 && h < 22) return 'İyi akşamlar Emir';
+    return 'İyi geceler Emir';
+}
+
+function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+}
 
 function wrapLines(text, maxChars) {
     // Düzenli ifade (regex) yok: eski saatlerin JS motoru derlenmiş regex'i yükleyemeyebiliyor
@@ -65,7 +84,38 @@ export default {
         status: 'Baglaniyor...',
         rows: [],
         asking: false,
-        chatMode: true,
+        homeMode: true,
+        menuMode: false,
+        galleryMode: false,
+        greeting: 'Merhaba Emir',
+        homeSub: 'Bugün ne yapalım?',
+        galleryTitle: 'Son fotoğraflar',
+        photoInfo: '',
+        gv0: false,
+        gl0: '',
+        gv1: false,
+        gl1: '',
+        gv2: false,
+        gl2: '',
+        gv3: false,
+        gl3: '',
+        gv4: false,
+        gl4: '',
+        gv5: false,
+        gl5: '',
+        gv6: false,
+        gl6: '',
+        gv7: false,
+        gl7: '',
+        gv8: false,
+        gl8: '',
+        gv9: false,
+        gl9: '',
+        gv10: false,
+        gl10: '',
+        gv11: false,
+        gl11: '',
+        chatMode: false,
         quickMode: false,
         keysMode: false,
         photoMode: false,
@@ -99,6 +149,7 @@ export default {
     },
 
     onInit() {
+        this.greeting = greetingText();
         try {
             this.connect();
         } catch (e) {
@@ -153,12 +204,23 @@ export default {
         } else if (kind === 'C') {
             this.asking = false;
             this.addMessage(false, text);
+            this.homeSub = text.length > 70 ? text.substring(0, 68) + '..' : text;
         } else if (kind === 'Q') {
             // Claude onay soruyor: soruyu göster, Evet / Hayır butonlarını aç
             this.addMessage(false, text);
             this.asking = true;
         } else if (kind === 'P') {
-            this.openPhoto(photoDir + text);
+            // "dosya|id|zoom|cx|cy"
+            var p = text.split('|');
+            if (p.length >= 5) {
+                photoId = p[1];
+                zoom = parseInt(p[2], 10) || 1;
+                cx = parseInt(p[3], 10) || 50;
+                cy = parseInt(p[4], 10) || 50;
+            }
+            this.openPhoto(photoDir + p[0]);
+        } else if (kind === 'G') {
+            this.showGallery(text);
         } else if (kind === 'S') {
             this.status = text;
         }
@@ -193,6 +255,9 @@ export default {
     // ---------- Sessiz mod: hazır cümleler ve klavye ----------
 
     setMode(m) {
+        this.homeMode = m === 'home';
+        this.menuMode = m === 'menu';
+        this.galleryMode = m === 'gallery';
         this.chatMode = m === 'chat';
         this.quickMode = m === 'quick';
         this.keysMode = m === 'keys';
@@ -226,14 +291,132 @@ export default {
         }
         lastPhoto = src;
         this.photoSrc = src;
+        this.photoInfo = zoom > 1 ? zoom + 'x' : '';
         this.status = 'Hazir';
+        if (!this.photoMode) {
+            photoBack = this.galleryMode ? 'gallery' : 'chat';
+        }
         this.setMode('photo');
     },
 
     closePhoto() {
         this.photoSrc = '';
-        this.setMode('chat');
+        this.setMode(photoBack);
     },
+
+    // ---------- Zoom / kaydırma (telefon yeniden çiziyor) ----------
+
+    requestView() {
+        if (!photoId) {
+            return;
+        }
+        var half = 50 / zoom;
+        cx = clamp(cx, half, 100 - half);
+        cy = clamp(cy, half, 100 - half);
+        this.photoInfo = 'Yükleniyor...';
+        this.sendToPhone('VIEW|' + photoId + '|' + zoom + '|' + Math.round(cx) + '|' + Math.round(cy));
+    },
+
+    zoomIn() {
+        if (zoom >= 8) {
+            return;
+        }
+        zoom = zoom * 2;
+        this.requestView();
+    },
+
+    zoomOut() {
+        if (zoom <= 1) {
+            return;
+        }
+        zoom = zoom / 2;
+        if (zoom === 1) {
+            cx = 50;
+            cy = 50;
+        }
+        this.requestView();
+    },
+
+    onPhotoSwipe(e) {
+        if (zoom <= 1) {
+            return;
+        }
+        // Parmağı sola kaydırınca fotoğrafın sağ tarafı görünür
+        var step = 50 / zoom;
+        if (e.direction === 'left') {
+            cx += step;
+        } else if (e.direction === 'right') {
+            cx -= step;
+        } else if (e.direction === 'up') {
+            cy += step;
+        } else if (e.direction === 'down') {
+            cy -= step;
+        }
+        this.requestView();
+    },
+
+    // ---------- Karşılama / menü / galeri ----------
+
+    onHomeSwipe(e) {
+        if (e.direction === 'up') {
+            this.setMode('menu');
+        }
+    },
+
+    onMenuSwipe(e) {
+        if (e.direction === 'down') {
+            this.setMode('home');
+        }
+    },
+
+    openMenu() { this.setMode('menu'); },
+
+    openChat() { this.setMode('chat'); },
+
+    openGallery() {
+        this.galleryTitle = 'Yükleniyor...';
+        this.setMode('gallery');
+        this.sendToPhone('GALLERY');
+    },
+
+    showGallery(text) {
+        galleryIds = [];
+        var items = text ? text.split(';') : [];
+        for (var i = 0; i < 12; i++) {
+            var it = i < items.length ? items[i].split('~') : null;
+            galleryIds.push(it ? it[0] : '');
+            this['gv' + i] = !!it;
+            this['gl' + i] = it ? it[1] : '';
+        }
+        this.galleryTitle = items.length ? 'Son fotoğraflar' : 'Henüz fotoğraf yok';
+    },
+
+    openGalleryItem(i) {
+        if (!galleryIds[i]) {
+            return;
+        }
+        photoId = galleryIds[i];
+        zoom = 1;
+        cx = 50;
+        cy = 50;
+        this.galleryTitle = 'Yükleniyor...';
+        photoBack = 'gallery';
+        this.sendToPhone('VIEW|' + photoId + '|1|50|50');
+    },
+
+    g0() { this.openGalleryItem(0); },
+    g1() { this.openGalleryItem(1); },
+    g2() { this.openGalleryItem(2); },
+    g3() { this.openGalleryItem(3); },
+    g4() { this.openGalleryItem(4); },
+    g5() { this.openGalleryItem(5); },
+    g6() { this.openGalleryItem(6); },
+    g7() { this.openGalleryItem(7); },
+    g8() { this.openGalleryItem(8); },
+    g9() { this.openGalleryItem(9); },
+    g10() { this.openGalleryItem(10); },
+    g11() { this.openGalleryItem(11); },
+
 
     openQuick() { this.setMode('quick'); },
 

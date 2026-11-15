@@ -1,4 +1,67 @@
 <div class="container">
+    <div if="{{ homeMode }}" class="screen" onswipe="onHomeSwipe" onclick="openMenu">
+        <image class="home-logo" src="/common/images/spark.png"></image>
+        <text class="home-from">Claude</text>
+        <text class="home-hello">{{ greeting }}</text>
+        <text class="home-sub">{{ homeSub }}</text>
+        <text class="home-hint">Yukarı kaydır</text>
+    </div>
+    <div if="{{ menuMode }}" class="screen" onswipe="onMenuSwipe">
+        <text class="menu-title">{{ greeting }}</text>
+        <div class="tiles">
+            <text class="tile t-chat" onclick="openChat">Sohbet</text>
+            <text class="tile t-write" onclick="openQuick">Yaz</text>
+        </div>
+        <div class="tiles">
+            <text class="tile t-talk" onclick="onTalk">Konuş</text>
+            <text class="tile t-photo" onclick="openGallery">Fotoğraf</text>
+        </div>
+        <text class="menu-hint">{{ status }}</text>
+    </div>
+    <div if="{{ galleryMode }}" class="screen">
+        <text class="status">{{ galleryTitle }}</text>
+        <list class="quick">
+            <list-item if="{{ gv0 }}" class="gitem">
+                <text class="gtext" onclick="g0">{{ gl0 }}</text>
+            </list-item>
+            <list-item if="{{ gv1 }}" class="gitem">
+                <text class="gtext" onclick="g1">{{ gl1 }}</text>
+            </list-item>
+            <list-item if="{{ gv2 }}" class="gitem">
+                <text class="gtext" onclick="g2">{{ gl2 }}</text>
+            </list-item>
+            <list-item if="{{ gv3 }}" class="gitem">
+                <text class="gtext" onclick="g3">{{ gl3 }}</text>
+            </list-item>
+            <list-item if="{{ gv4 }}" class="gitem">
+                <text class="gtext" onclick="g4">{{ gl4 }}</text>
+            </list-item>
+            <list-item if="{{ gv5 }}" class="gitem">
+                <text class="gtext" onclick="g5">{{ gl5 }}</text>
+            </list-item>
+            <list-item if="{{ gv6 }}" class="gitem">
+                <text class="gtext" onclick="g6">{{ gl6 }}</text>
+            </list-item>
+            <list-item if="{{ gv7 }}" class="gitem">
+                <text class="gtext" onclick="g7">{{ gl7 }}</text>
+            </list-item>
+            <list-item if="{{ gv8 }}" class="gitem">
+                <text class="gtext" onclick="g8">{{ gl8 }}</text>
+            </list-item>
+            <list-item if="{{ gv9 }}" class="gitem">
+                <text class="gtext" onclick="g9">{{ gl9 }}</text>
+            </list-item>
+            <list-item if="{{ gv10 }}" class="gitem">
+                <text class="gtext" onclick="g10">{{ gl10 }}</text>
+            </list-item>
+            <list-item if="{{ gv11 }}" class="gitem">
+                <text class="gtext" onclick="g11">{{ gl11 }}</text>
+            </list-item>
+            <list-item class="qitem">
+                <text class="qtext qback" onclick="openMenu">Geri</text>
+            </list-item>
+        </list>
+    </div>
     <div if="{{ chatMode }}" class="screen">
         <text class="status">{{ status }}</text>
         <list class="chat" ref="chat">
@@ -12,13 +75,19 @@
         <div class="bar">
             <text if="{{ !asking }}" class="btn talk" onclick="onTalk">Konuş</text>
             <text if="{{ !asking }}" class="btn write" onclick="openQuick">Yaz</text>
+            <text if="{{ !asking }}" class="btn menu" onclick="openMenu">Menü</text>
             <text if="{{ asking }}" class="btn yes" onclick="onYes">Evet</text>
             <text if="{{ asking }}" class="btn no" onclick="onNo">Hayır</text>
         </div>
     </div>
     <stack if="{{ photoMode }}" class="screen">
-        <image class="photo" src="{{ photoSrc }}" onclick="closePhoto"></image>
-        <text class="photo-close" onclick="closePhoto">Kapat</text>
+        <image class="photo" src="{{ photoSrc }}" onswipe="onPhotoSwipe"></image>
+        <text class="photo-info">{{ photoInfo }}</text>
+        <div class="photo-bar">
+            <text class="pbtn" onclick="zoomOut">-</text>
+            <text class="pbtn pclose" onclick="closePhoto">Kapat</text>
+            <text class="pbtn" onclick="zoomIn">+</text>
+        </div>
     </stack>
     <div if="{{ quickMode }}" class="screen">
         <text class="status">Hazır cümle seç</text>

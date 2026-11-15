@@ -20,7 +20,8 @@ import com.huawei.wearengine.p2p.SendCallback
  *                     "S|..." durum yazısı, "H|" geçmiş başlıyor (ekranı temizle)
  *                     "Q|..." Claude onay soruyor (saatte Evet / Hayır çıkar)
  *   saat -> telefon:  "HELLO" (uygulama açıldı, geçmişi gönder), "TALK" (Claude'u ara),
- *                     "YES" / "NO" (onay sorusunun cevabı), "W|..." (saatten yazılan mesaj)
+ *                     "YES" / "NO" (onay sorusunun cevabı), "W|..." (saatten yazılan mesaj),
+ *                     "GALLERY" (son fotoğraflar), "VIEW|id|zoom|cx|cy" (fotoğrafın bir bölgesi)
  */
 object WatchLink {
 
@@ -161,8 +162,11 @@ object WatchLink {
     /** Saatteki durum satırını günceller. */
     fun status(text: String) = send('S', text)
 
-    /** Az önce gönderilen fotoğrafın dosya adı ("P|..."); saat resmi bu adla açar. */
-    fun photoName(name: String) = send('P', name)
+    /** Az önce gönderilen fotoğraf: "P|dosya|id|zoom|cx|cy"; saat resmi bu adla açar. */
+    fun photoName(info: String) = send('P', info)
+
+    /** Son fotoğrafların listesi: "G|id~etiket;id~etiket..." */
+    fun gallery(items: String) = send('G', items)
 
     /** Claude onay soruyor: saatte soru + Evet / Hayır butonları çıkar. */
     fun ask(question: String) = send('Q', question)
@@ -210,6 +214,14 @@ object WatchLink {
     // ---------- Saatten telefona ----------
 
     private fun onMessageFromWatch(text: String) {
+        if (text.startsWith("VIEW|")) {
+            PhotoToWatch.view(app, text)
+            return
+        }
+        if (text == "GALLERY") {
+            PhotoToWatch.sendGallery(app)
+            return
+        }
         if (text.startsWith("W|")) {
             // Saatten yazılı mesaj (hazır cümle ya da saat klavyesi): yazılı sohbete gider
             val msg = text.substring(2).trim()
