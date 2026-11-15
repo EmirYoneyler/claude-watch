@@ -401,6 +401,8 @@ object IdeaInbox {
         prefs.edit().putString(
             "prs", JSONArray(local.values.sortedBy { it.optString("created_at") }.takeLast(MAX_LOCAL)).toString()
         ).apply()
+        // Pano widget'ı: bir işin durumu değiştiyse ya da yeni iş geldiyse hemen tazele
+        if (changed.isNotEmpty() || (fresh.isNotEmpty() && !silent)) com.emir.watchbttest.widgets.Panel.refreshNow(app)
         if (silent || fresh.isEmpty()) {
             if (manual) AppLog.log("Çözüm kutusu: yeni sonuç yok.")
             return

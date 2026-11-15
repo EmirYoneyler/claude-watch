@@ -92,6 +92,9 @@ export default {
         homeMode: true,
         menuMode: false,
         galleryMode: false,
+        panelMode: false,
+        panelTitle: 'Jarvis panosu',
+        panelBody: 'Henüz pano yok.\nJarvis\'e "ana ekranıma pano kur" de.',
         greeting: 'Merhaba Emir',
         homeSub: 'Bugün ne yapalım?',
         galleryTitle: 'Son fotoğraflar',
@@ -204,7 +207,7 @@ export default {
     markLinked() {
         if (!this.linked) {
             this.linked = true;
-            this.homeHint = 'Yukarı kaydır';
+            this.homeHint = 'Yukarı: menü · Sola: pano';
         }
     },
 
@@ -253,6 +256,8 @@ export default {
             this.status = text;
         } else if (kind === 'K') {
             this.costLine = text;
+        } else if (kind === 'B') {
+            this.showPanel(text);
         }
     },
 
@@ -288,6 +293,7 @@ export default {
         this.homeMode = m === 'home';
         this.menuMode = m === 'menu';
         this.galleryMode = m === 'gallery';
+        this.panelMode = m === 'panel';
         this.chatMode = m === 'chat';
         this.quickMode = m === 'quick';
         this.keysMode = m === 'keys';
@@ -393,6 +399,28 @@ export default {
     onHomeSwipe(e) {
         if (e.direction === 'up') {
             this.setMode('menu');
+        } else if (e.direction === 'left') {
+            this.setMode('panel');
+        }
+    },
+
+    // Pano: "başlık\netiket\tdeğer\n..." (telefondaki widget ile aynı içerik)
+    showPanel(text) {
+        var parts = String(text).split('\n');
+        var out = [];
+        for (var i = 1; i < parts.length; i++) {
+            var kv = parts[i].split('\t');
+            out.push(kv[0] + ': ' + (kv.length > 1 ? kv[1] : ''));
+        }
+        this.panelTitle = parts[0] || 'Jarvis panosu';
+        if (out.length > 0) {
+            this.panelBody = out.join('\n');
+        }
+    },
+
+    onPanelSwipe(e) {
+        if (e.direction === 'right') {
+            this.setMode('home');
         }
     },
 

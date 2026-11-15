@@ -118,6 +118,7 @@ object VoiceSession {
                     ListEventsTool(app), AddEventTool(app), DeleteEventTool(app),
                     com.emir.watchbttest.tools.AddCourseTool(app) { claude }, com.emir.watchbttest.tools.QuizMeTool(app) { claude },
                     com.emir.watchbttest.tools.AnswerQuestionTool(app) { claude }, com.emir.watchbttest.tools.WeakTopicsTool(app),
+                    com.emir.watchbttest.tools.PanelSetTool(app), com.emir.watchbttest.tools.PanelAddRowTool(app), com.emir.watchbttest.tools.PanelClearTool(app),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES

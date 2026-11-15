@@ -93,6 +93,19 @@
             android:name=".CalendarReminderReceiver"
             android:exported="false" />
 
+        <!-- Ana ekran widget'ı: Jarvis panosu (tarifi panel_set aracı kurar) -->
+        <receiver
+            android:name=".widgets.JarvisPanelReceiver"
+            android:exported="true"
+            android:label="@string/panel_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/jarvis_panel_info" />
+        </receiver>
+
         <!-- Galeri -> Paylaş -> "Saate gönder" -->
         <activity
             android:name=".ShareToWatchActivity"
