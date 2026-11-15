@@ -83,6 +83,24 @@ object PhotoToWatch {
         WatchLink.gallery(items)
     }
 
+    /** Telefonda saklanan son fotoğraflar (kimlik = gönderilme zamanı), en yenisi önce. */
+    fun photos(context: Context): List<Pair<Long, File>> =
+        galleryFiles(context).map { it.nameWithoutExtension.toLong() to it }
+
+    /** Saklanan bir fotoğrafı saate yeniden (tam hali) gönderir. */
+    fun resend(context: Context, id: Long) {
+        val app = context.applicationContext
+        if (!WatchLink.isConnected) {
+            WatchLink.autoConnect(app)
+            toast(app, "Saat bağlanıyor, birkaç saniye sonra tekrar dene.")
+            return
+        }
+        toast(app, "Fotoğraf saate gönderiliyor...")
+        thread(name = "photo-resend") { render(app, id, 1, 50, 50) }
+    }
+
+    fun delete(context: Context, id: Long) = File(galleryDir(context), "$id.jpg").delete()
+
     private fun galleryDir(context: Context) = File(context.filesDir, "watch-gallery").apply { mkdirs() }
 
     /** En yeni önce. */
@@ -91,7 +109,7 @@ object PhotoToWatch {
             .filter { it.extension == "jpg" && it.nameWithoutExtension.toLongOrNull() != null }
             .sortedByDescending { it.nameWithoutExtension.toLong() }
 
-    private fun label(id: Long): String {
+    fun label(id: Long): String {
         val c = Calendar.getInstance().apply { timeInMillis = id }
         return "%d %s %02d:%02d".format(
             c.get(Calendar.DAY_OF_MONTH), MONTHS[c.get(Calendar.MONTH)],

@@ -104,7 +104,26 @@ object Dream {
 
     private fun saveLastRun(msg: String, changed: Boolean) {
         if (!ready) return
-        prefs.edit().putString("last_run", JSONObject().put("t", System.currentTimeMillis()).put("msg", msg).put("changed", changed).toString()).apply()
+        val entry = JSONObject().put("t", System.currentTimeMillis()).put("msg", msg).put("changed", changed)
+        val runs = try { JSONArray(prefs.getString("runs", "[]")) } catch (e: Exception) { JSONArray() }
+        runs.put(entry)
+        while (runs.length() > 40) runs.remove(0)
+        prefs.edit().putString("last_run", entry.toString()).putString("runs", runs.toString()).apply()
+    }
+
+    /** Bütün rüya turları (değişiklik olsun olmasın), en yenisi önce. */
+    fun runHistory(): List<JSONObject> {
+        if (!ready) return emptyList()
+        val runs = try { JSONArray(prefs.getString("runs", "[]")) } catch (e: Exception) { JSONArray() }
+        return List(runs.length()) { runs.getJSONObject(it) }.reversed()
+    }
+
+    /** Hafızayı değiştiren turların ayrıntılı kaydı (eklenen/güncellenen/silinen), en yenisi önce. */
+    @Synchronized
+    fun changeLog(): List<JSONObject> {
+        if (!ready) return emptyList()
+        val arr = readArr(logFile)
+        return List(arr.length()) { arr.getJSONObject(it) }.reversed()
     }
 
     private fun runInner(context: Context, claude: ClaudeClient, force: Boolean): Result {

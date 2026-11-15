@@ -129,6 +129,36 @@
             android:label="Hafıza" />
 
         <activity
+            android:name=".IdeaDetailActivity"
+            android:exported="false"
+            android:label="Fikir" />
+
+        <activity
+            android:name=".BriefingActivity"
+            android:exported="false"
+            android:label="Sabah brifingi" />
+
+        <activity
+            android:name=".NotificationsActivity"
+            android:exported="false"
+            android:label="Bildirimler" />
+
+        <activity
+            android:name=".WatchActivity"
+            android:exported="false"
+            android:label="Saat" />
+
+        <activity
+            android:name=".ConversationsActivity"
+            android:exported="false"
+            android:label="Görüşme geçmişi" />
+
+        <activity
+            android:name=".ConversationActivity"
+            android:exported="false"
+            android:label="Görüşme" />
+
+        <activity
             android:name=".ChatActivity"
             android:exported="false"
             android:label="Claude'a yaz"

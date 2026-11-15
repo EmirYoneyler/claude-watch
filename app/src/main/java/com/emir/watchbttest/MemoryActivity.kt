@@ -1,89 +1,189 @@
 package com.emir.watchbttest
 
-import android.graphics.Typeface
-import android.os.Bundle
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import android.content.Context
+import android.content.Intent
 import com.emir.watchbttest.tools.MemoryTool
+import com.emir.watchbttest.ui.Page
+import com.emir.watchbttest.ui.Palette
+import kotlin.concurrent.thread
 
 /**
- * Hafıza notları: Claude'un telefonda (filesDir/memories) tuttuğu düz metin notlar.
- * Gizlilik ve hata ayıklama için dosyaları listeler, içeriğini gösterir, tek tek ya da hepsini siler.
+ * Hafıza: Claude'un kalıcı bilgileri, görüşme notları, rüya geçmişi (her turun ne yaptığı, geri
+ * alınabilir) ve not dosyaları. Hepsi yalnızca bu telefonda durur.
  */
-class MemoryActivity : AppCompatActivity() {
+class MemoryActivity : Page() {
 
-    private lateinit var root: LinearLayout
-    private lateinit var memory: MemoryTool
+    override val pageTitle = "Hafıza"
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(androidx.appcompat.R.style.Theme_AppCompat_DayNight)
-        super.onCreate(savedInstanceState)
-        title = "Hafıza"
-        memory = MemoryTool.init(this)
-        val pad = dp(16)
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
-        setContentView(ScrollView(this).apply { addView(root) })
-        render()
+    private var tab = 0
+    private var dreaming = false
+    private lateinit var files: MemoryTool
+
+    override fun onReady() {
+        Memory.init(this)
+        Usage.init(this)
+        files = MemoryTool.init(this)
+        tab = intent.getIntExtra(EXTRA_TAB, 0)
     }
 
-    private fun render() {
-        root.removeAllViews()
-        val files = memory.listFiles()
-        root.addView(TextView(this).apply {
-            text = "Claude'un görüşmelerden tuttuğu notlar. Sadece bu telefonda durur, yedeklenmez."
-            textSize = 13f
-            setPadding(0, 0, 0, dp(8))
-        })
-        if (files.isEmpty()) {
-            root.addView(TextView(this).apply { text = "Henüz not yok."; textSize = 15f })
-            return
+    override fun render() {
+        val facts = Memory.factEntries()
+        val notes = Memory.noteList()
+        setSubtitle("${facts.size} bilgi · ${notes.size} not · yalnızca bu telefonda")
+        tabs(listOf("Bilgiler", "Notlar", "Rüyalar", "Dosyalar"), tab) { tab = it }
+        when (tab) {
+            0 -> renderFacts(facts)
+            1 -> renderNotes(notes)
+            2 -> renderDreams()
+            else -> renderFiles()
         }
-        val total = files.sumOf { it.second }
-        root.addView(TextView(this).apply {
-            text = "${files.size} dosya, ${total / 1000.0} KB (sınır ${MemoryTool.MAX_TOTAL_BYTES / 1000} KB)"
-            textSize = 13f
-            setPadding(0, 0, 0, dp(8))
-        })
-        files.forEach { (path, size) ->
-            root.addView(TextView(this).apply {
-                text = "$path  ($size bayt)"
-                textSize = 15f
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(0, dp(12), 0, dp(2))
-            })
-            root.addView(TextView(this).apply {
-                text = (memory.readFile(path) ?: "").take(PREVIEW_CHARS)
-                textSize = 13f
-                setTextIsSelectable(true)
-            })
-            root.addView(Button(this).apply {
-                text = "Sil"
-                isAllCaps = false
-                setOnClickListener { confirmDelete("$path dosyası silinsin mi?") { memory.deleteFile(path) } }
+    }
+
+    // ---------- Kalıcı bilgiler ----------
+
+    private fun renderFacts(facts: List<Memory.Entry>) {
+        content.addView(label("Claude'un senin hakkında kalıcı olarak bildikleri. Görüşmelerde kullanır; gece rüyasında düzenlenir. " +
+            "Yanlış olanı silebilirsin.", 13f, Palette.MUTED), lp(top = 12))
+        if (facts.isEmpty()) { empty("Henüz kalıcı bilgi yok."); return }
+        facts.reversed().forEach { e ->
+            val c = card()
+            c.meta("Eklendi ${date(e.created, "d MMM yyyy")}  ·  son kullanım ${ago(e.lastUsed)}")
+            c.body(e.text).setTextColor(Palette.TEXT)
+            actions(c, "Sil" to {
+                confirm("Bilgi silinsin mi?", e.text, "Sil") {
+                    Memory.replaceAll(Memory.factEntries().map { it.text }.filter { it != e.text }, Memory.noteList())
+                    rerender()
+                }
             })
         }
-        root.addView(Button(this).apply {
-            text = "Hepsini sil"
-            isAllCaps = false
-            setOnClickListener { confirmDelete("Bütün hafıza notları silinsin mi?") { memory.deleteAll() } }
+    }
+
+    // ---------- Görüşme notları ----------
+
+    private fun renderNotes(notes: List<String>) {
+        content.addView(label("Her sesli ya da yazılı görüşmeden sonra çıkarılan kısa özetler (en fazla 25, en yenisi üstte).", 13f, Palette.MUTED), lp(top = 12))
+        if (notes.isEmpty()) { empty("Henüz görüşme notu yok."); return }
+        notes.reversed().forEach { n ->
+            val c = card()
+            val when_ = n.substringAfter('[', "").substringBefore(']', "")
+            if (when_.isNotBlank() && n.startsWith("[")) {
+                c.meta(when_)
+                c.body(n.substringAfter("] ").split(" · ").joinToString("\n") { "• $it" })
+            } else {
+                c.body(n)
+            }
+            actions(c, "Sil" to {
+                confirm("Not silinsin mi?", n.take(200), "Sil") {
+                    Memory.replaceAll(Memory.factEntries().map { it.text }, Memory.noteList().filter { it != n })
+                    rerender()
+                }
+            })
+        }
+    }
+
+    // ---------- Rüyalar ----------
+
+    private fun renderDreams() {
+        val top = card()
+        top.heading("Gece hafıza turu")
+        top.body("Her gece 03:00 civarı Claude günün konuşmalarını okur; yeni bilgileri ekler, eskiyenleri siler, " +
+            "çelişkileri işaretler. Sonuç sabah saate de gelir. ${Dream.pendingCount()} döküm sıradaki turu bekliyor.")
+        primary(top, if (dreaming) "Rüya görülüyor…" else "Şimdi rüya gör") { dreamNow() }.apply { alpha = if (dreaming) 0.5f else 1f }
+        actions(top, "Son rüyayı geri al" to {
+            confirm("Son rüyayı geri al?", "Son turun eklediği, değiştirdiği ve sildiği her şey eski haline döner.", "Geri al") {
+                val n = Dream.undoLast()
+                toast(if (n == 0) "Geri alınacak değişiklik yok" else "$n değişiklik geri alındı")
+                rerender()
+            }
+        })
+
+        // Tur geçmişi ile değişiklik günlüğünü zamana göre eşleştir
+        val runs = Dream.runHistory()
+        val changes = Dream.changeLog()
+        section("Geçmiş", "Her tur; değişiklik yaptıysa ayrıntısı altında.")
+        if (runs.isEmpty() && changes.isEmpty()) { empty("Henüz rüya görülmedi."); return }
+
+        val used = HashSet<Int>()
+        runs.forEach { r ->
+            val t = r.optLong("t")
+            val c = card()
+            val changed = r.optBoolean("changed")
+            val err = r.optString("msg").startsWith("Hata")
+            c.meta("${date(t)}  ·  ${ago(t)}", if (err) Palette.BAD else if (changed) Palette.ACCENT else Palette.MUTED)
+            c.body(r.optString("msg")).setTextColor(Palette.TEXT)
+            // Bu turun değişiklik kaydı: tur bitişinden kısa süre önce yazılır
+            val idx = changes.indices.firstOrNull { it !in used && kotlin.math.abs(changes[it].optLong("time") - t) < 120_000 }
+            if (idx != null) { used += idx; ops(c, changes[idx]) }
+        }
+        // Tur geçmişi tutulmadan önceki eski kayıtlar
+        changes.indices.filter { it !in used }.forEach { i ->
+            val e = changes[i]
+            val c = card()
+            c.meta(date(e.optLong("time")))
+            ops(c, e)
+        }
+    }
+
+    private fun ops(c: android.widget.LinearLayout, entry: org.json.JSONObject) {
+        val ops = entry.optJSONArray("ops") ?: return
+        if (entry.optBoolean("undone")) c.meta("Bu turun değişiklikleri geri alındı", Palette.WARN)
+        for (k in 0 until ops.length()) {
+            val o = ops.getJSONObject(k)
+            val what = if (o.optString("kind") == "N") "not" else "bilgi"
+            val line = when (o.optString("op")) {
+                "ekle" -> "＋ Yeni $what: ${o.optString("after")}"
+                "guncelle" -> "✎ Güncellendi: ${o.optString("before").take(120)}\n   → ${o.optString("after")}"
+                "sil" -> "－ Silindi: ${o.optString("before").take(160)}" + (o.optString("neden").takeIf { it.isNotBlank() }?.let { "\n   neden: $it" } ?: "")
+                else -> o.toString()
+            }
+            c.body(line).textSize = 13f
+        }
+    }
+
+    private fun dreamNow() {
+        if (dreaming) return
+        dreaming = true
+        rerender()
+        val app = applicationContext
+        thread(name = "dream-page") {
+            val (title, msg) = try {
+                val r = Dream.run(app, VoiceSession.client(app), force = true)
+                (if (r.changed) "Rüya tamam" else "Rüya bitti") to r.message
+            } catch (e: Exception) {
+                "Rüya görülemedi" to "Claude'a ulaşılamadı ya da cevap okunamadı.\n\n${e.message ?: e.javaClass.simpleName}"
+            }
+            AppLog.log("Rüya: $msg")
+            main.post {
+                dreaming = false
+                if (!isFinishing) { rerender(); info(title, msg) }
+            }
+        }
+    }
+
+    // ---------- Not dosyaları ----------
+
+    private fun renderFiles() {
+        val list = files.listFiles()
+        val total = list.sumOf { it.second }
+        content.addView(label("Claude'un görüşmelerde kendi tuttuğu not dosyaları. ${list.size} dosya, " +
+            "${total / 1000.0} KB (sınır ${MemoryTool.MAX_TOTAL_BYTES / 1000} KB).", 13f, Palette.MUTED), lp(top = 12))
+        if (list.isEmpty()) { empty("Henüz not dosyası yok."); return }
+        list.forEach { (path, size) ->
+            val c = card()
+            c.meta("$size bayt")
+            c.heading(path)
+            c.body((files.readFile(path) ?: "").take(1500)).setTextIsSelectable(true)
+            actions(c, "Sil" to { confirm("Dosya silinsin mi?", path, "Sil") { files.deleteFile(path); rerender() } })
+        }
+        val c = card()
+        actions(c, "Bütün dosyaları sil" to {
+            confirm("Bütün not dosyaları silinsin mi?", "Bu geri alınamaz.", "Hepsini sil") { files.deleteAll(); rerender() }
         })
     }
 
-    private fun confirmDelete(question: String, action: () -> Unit) {
-        AlertDialog.Builder(this)
-            .setMessage(question)
-            .setPositiveButton("Sil") { _, _ -> action(); render() }
-            .setNegativeButton("Vazgeç", null)
-            .show()
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private companion object {
-        const val PREVIEW_CHARS = 1500
+    companion object {
+        private const val EXTRA_TAB = "tab"
+        const val TAB_DREAMS = 2
+        fun intent(context: Context, tab: Int = 0): Intent = Intent(context, MemoryActivity::class.java).putExtra(EXTRA_TAB, tab)
     }
 }

@@ -28,6 +28,7 @@ object Memory {
         if (ready) return
         prefs = context.applicationContext.getSharedPreferences("claude_memory", Context.MODE_PRIVATE)
         Dream.init(context)
+        Conversations.init(context)
     }
 
     // ---------- Kalıcı bilgiler ----------
@@ -84,6 +85,7 @@ object Memory {
     /** Görüşme bittikten sonra arka planda özet çıkarır (ucuz modelle). */
     fun summarizeAsync(history: List<JSONObject>, claude: ClaudeClient, source: String = "sesli") {
         if (!ready || history.size < 2) return
+        Conversations.save(source, history) // "Görüşme geçmişi" sayfası için
         val transcript = history.joinToString("\n") {
             val who = if (it.optString("role") == "user") "Emir" else "Claude"
             val text = it.optString("content")

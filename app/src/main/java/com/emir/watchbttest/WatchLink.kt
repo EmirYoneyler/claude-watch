@@ -165,6 +165,9 @@ object WatchLink {
         send(kind, text)
     }
 
+    /** Saate giden son sohbet satırları (U = Emir, C = Claude), eskiden yeniye. */
+    fun recent(): List<Pair<Char, String>> = history.toList()
+
     /** Saatin ana ekranındaki harcama satırı: "K|Bugün $0.42 · son $0.03" */
     fun cost() {
         val last = Usage.lastEntry()?.let { "  ·  son " + Usage.cents(Usage.Delta.from(it).cost()) } ?: ""

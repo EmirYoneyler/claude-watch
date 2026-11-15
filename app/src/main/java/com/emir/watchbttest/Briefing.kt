@@ -72,6 +72,11 @@ object Briefing {
     /** Saate ve bildirime gönderir. */
     fun deliver(context: Context): String {
         val text = build(context)
+        val p = prefs(context)
+        val hist = try { org.json.JSONArray(p.getString("history", "[]")) } catch (e: Exception) { org.json.JSONArray() }
+        hist.put(org.json.JSONObject().put("t", System.currentTimeMillis()).put("text", text))
+        while (hist.length() > 30) hist.remove(0)
+        p.edit().putString("history", hist.toString()).apply()
         WatchLink.record('C', text)
         Notifier.showReply(context.applicationContext, text)
         return text
@@ -127,6 +132,12 @@ object Briefing {
     // ---------- Açma / kapama ----------
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("briefing", Context.MODE_PRIVATE)
+
+    /** Gönderilmiş brifingler, en yenisi önce. */
+    fun history(c: Context): List<org.json.JSONObject> {
+        val arr = try { org.json.JSONArray(prefs(c).getString("history", "[]")) } catch (e: Exception) { org.json.JSONArray() }
+        return List(arr.length()) { arr.getJSONObject(it) }.reversed()
+    }
 
     fun isEnabled(c: Context) = prefs(c).getBoolean("on", true)
 

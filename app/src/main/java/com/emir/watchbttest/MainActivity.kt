@@ -73,8 +73,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var costLast: TextView
     private lateinit var briefInfo: TextView
     private lateinit var briefToggle: TextView
+    private lateinit var ideaList: LinearLayout
+    private lateinit var convList: LinearLayout
 
     private var dreaming = false
+    private var lastPreviewKey = ""
     private val hideToast = Runnable { toast.animate().alpha(0f).setDuration(250).withEndAction { toast.visibility = View.GONE } }
     private val periodic = object : Runnable {
         override fun run() {
@@ -96,6 +99,7 @@ class MainActivity : AppCompatActivity() {
         Memory.init(this)
         NotificationStore.init(this)
         Usage.init(this)
+        Conversations.init(this)
 
         setContentView(buildUi())
         requestRuntimePermissions()
@@ -194,7 +198,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(grid)
 
         // Kullanım ve maliyet
-        val use = card(root, "💰  Kullanım", null)
+        val use = card(root, "💰  Kullanım", null) { startActivity(Intent(this, UsageActivity::class.java)) }
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         costToday = statBox(stats, "Bugün")
         costMonth = statBox(stats, "Bu ay")
@@ -207,7 +211,9 @@ class MainActivity : AppCompatActivity() {
 
         // Sabah brifingi
         val brief = card(root, "☀️  Sabah brifingi",
-            "Her sabah 08:30'da saate ve bildirime: bugünün takvimi, gece rüyasının sonucu, kaçan bildirimler, yeni fikirler, dünkü harcama. Claude çağrılmaz, ücretsizdir.")
+            "Her sabah 08:30'da saate ve bildirime: bugünün takvimi, gece rüyasının sonucu, kaçan bildirimler, yeni fikirler, dünkü harcama. Claude çağrılmaz, ücretsizdir.") {
+            startActivity(Intent(this, BriefingActivity::class.java))
+        }
         briefInfo = info(brief)
         val briefRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         briefRow.addView(buttonView("Şimdi göster", BTN, TEXT) { briefNow() },
@@ -220,7 +226,7 @@ class MainActivity : AppCompatActivity() {
         brief.addView(briefRow)
 
         // Saat
-        val watch = card(root, "⌚  Saat", null)
+        val watch = card(root, "⌚  Saat", null) { startActivity(Intent(this, WatchActivity::class.java)) }
         watchInfo = info(watch)
         actions(watch,
             "Yeniden bağlan" to { WatchLink.connect(this) },
@@ -229,18 +235,27 @@ class MainActivity : AppCompatActivity() {
 
         // Hafıza ve rüya
         val mem = card(root, "🌙  Hafıza ve rüya",
-            "Her gece 03:00 civarı Claude günün konuşmalarını okuyup hafızayı düzenler: yeni bilgileri ekler, eskiyenleri siler, çelişkileri işaretler.")
+            "Her gece 03:00 civarı Claude günün konuşmalarını okuyup hafızayı düzenler: yeni bilgileri ekler, eskiyenleri siler, çelişkileri işaretler.") { startActivity(MemoryActivity.intent(this)) }
         memoryInfo = info(mem)
         dreamInfo = info(mem)
         dreamButton = primaryButton(mem, "Şimdi rüya gör") { dreamNow() }
         actions(mem,
-            "Hafıza notları" to { startActivity(Intent(this, MemoryActivity::class.java)) },
+            "Rüya geçmişi" to { startActivity(MemoryActivity.intent(this, MemoryActivity.TAB_DREAMS)) },
             "Son rüyayı geri al" to { confirmUndo() }
         )
 
+        // Görüşme geçmişi
+        val conv = card(root, "🗂  Görüşme geçmişi", "Biten her sesli görüşme ve yazışma; yalnızca bu telefonda.") {
+            startActivity(Intent(this, ConversationsActivity::class.java))
+        }
+        convList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        conv.addView(convList)
+
         // Fikir avcısı
-        val idea = card(root, "💡  Fikir Avcısı", null)
+        val idea = card(root, "💡  Fikir Avcısı", null) { startActivity(IdeasActivity.intent(this)) }
         ideaInfo = info(idea)
+        ideaList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        idea.addView(ideaList)
         actions(idea,
             "Şimdi kontrol et" to { IdeaInbox.checkNow(this); toastNow("Fikir kutusu kontrol ediliyor…") },
             "Son fikri anlat" to {
@@ -251,7 +266,9 @@ class MainActivity : AppCompatActivity() {
         )
 
         // Bildirimler
-        val notif = card(root, "🔔  Bildirimler", "\"Ne kaçırdım?\" diye sorduğunda okunur. Kayıtlar yalnızca telefonda kalır, doğrulama kodları saklanmaz.")
+        val notif = card(root, "🔔  Bildirimler", "\"Ne kaçırdım?\" diye sorduğunda okunur. Kayıtlar yalnızca telefonda kalır, doğrulama kodları saklanmaz.") {
+            startActivity(Intent(this, NotificationsActivity::class.java))
+        }
         notifInfo = info(notif)
         actions(notif,
             "Bildirim erişimi" to { openNotificationAccess() },
@@ -396,6 +413,27 @@ class MainActivity : AppCompatActivity() {
             "\nSon kontrol: $checked · bugün ${IdeaInbox.callsToday()}/${Config.IDEA_MAX_CALLS_PER_DAY} arama · ${ideas.size} fikir" +
             (last?.let { "\nSon: ${it.optString("repo").substringAfter('/')} – ${it.optString("title")}" } ?: "")
 
+        val convs = Conversations.list()
+        val previewKey = ideas.takeLast(3).joinToString { it.optString("id") + it.optString("status") } + "|" +
+            convs.take(2).joinToString { it.optLong("t").toString() } + "|" + (System.currentTimeMillis() / 60_000)
+        if (previewKey != lastPreviewKey) {
+        lastPreviewKey = previewKey
+        ideaList.removeAllViews()
+        ideas.reversed().take(3).forEach { i ->
+            previewRow(ideaList, "${IdeasActivity.score(i)} · ${i.optString("repo").substringAfter('/')} · ${IdeasActivity.statusLabel(i)}",
+                i.optString("title")) { startActivity(IdeaDetailActivity.intent(this, i.optString("id"))) }
+        }
+
+        convList.removeAllViews()
+        convs.take(2).forEach { c ->
+            val msgs = c.optJSONArray("msgs")
+            val first = msgs?.let { m -> (0 until m.length()).map { m.getJSONObject(it) }.firstOrNull { it.optBoolean("u") }?.optString("text") }
+            previewRow(convList, (if (c.optString("src") == "yazılı") "💬 " else "📞 ") + ago(c.optLong("t")),
+                first?.take(70) ?: "Claude'un araması") { startActivity(ConversationActivity.intent(this, c.optLong("t"))) }
+        }
+        if (convs.isEmpty()) previewRow(convList, "", "Henüz kayıt yok; ilk görüşmeden sonra burada.", null)
+        }
+
         val allowed = NotificationStore.allowedPackages()
         notifInfo.text = if (allowed.isEmpty()) "Okunacak uygulama seçilmedi."
         else "Okunan: " + allowed.joinToString { NotificationStore.KNOWN_APPS[it] ?: it }
@@ -513,14 +551,18 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Bileşenler ----------
 
-    private fun card(parent: LinearLayout, title: String, subtitle: String?): LinearLayout {
+    /** Kart; [open] verilirse karta dokununca ayrıntı sayfası açılır (başlıkta "›"). */
+    private fun card(parent: LinearLayout, title: String, subtitle: String?, open: (() -> Unit)? = null): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = round(CARD, dp(18).toFloat())
+            background = if (open != null) pressable(CARD, dp(18).toFloat()) else round(CARD, dp(18).toFloat())
             setPadding(dp(16), dp(14), dp(16), dp(14))
+            if (open != null) { isClickable = true; setOnClickListener { open() } }
         }
         c.addView(TextView(this).apply {
-            text = title
+            text = if (open != null) android.text.SpannableString("$title   ›").apply {
+                setSpan(android.text.style.ForegroundColorSpan(ACCENT), length - 1, length, 0)
+            } else title
             textSize = 16f
             setTextColor(TEXT)
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
@@ -628,6 +670,21 @@ class MainActivity : AppCompatActivity() {
         val b = if (done) buttonView("Aç", BTN, MUTED, action) else buttonView("Düzelt", ACCENT, Color.WHITE, action)
         row.addView(b.apply { setPadding(dp(16), dp(8), dp(16), dp(8)) })
         setupRows.addView(row)
+    }
+
+    /** Kart içindeki küçük satır (son fikirler, son görüşmeler); dokununca ayrıntı. */
+    private fun previewRow(parent: LinearLayout, meta: String, text: String, onClick: (() -> Unit)?) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = if (onClick != null) pressable(BTN, dp(12).toFloat()) else round(BTN, dp(12).toFloat())
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
+        }
+        if (meta.isNotBlank()) row.addView(TextView(this).apply { this.text = meta; textSize = 11f; setTextColor(MUTED) })
+        row.addView(TextView(this).apply {
+            this.text = text; textSize = 14f; setTextColor(TEXT); maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+        })
+        parent.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
     }
 
     private fun round(color: Int, radius: Float, stroke: Int? = null) = GradientDrawable().apply {
