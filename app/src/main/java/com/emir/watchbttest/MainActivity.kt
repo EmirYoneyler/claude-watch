@@ -195,8 +195,16 @@ class MainActivity : AppCompatActivity() {
         tile(r1, "💬", "Yaz", "Sessiz mod", false) { startActivity(Intent(this, ChatActivity::class.java)) }
         tile(r2, "🖼", "Saate foto", "Galeriden seç", false) { pickPhoto.launch("image/*") }
         tile(r2, "💡", "Fikirler", "Taramalar", false) { startActivity(Intent(this, IdeasActivity::class.java)) }
+        val r3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        val r4 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        tile(r3, "✨", "Yetenekler", "Claude neler yapar", false) { startActivity(Intent(this, SkillsActivity::class.java)) }
+        tile(r3, "🎓", "Bilek hocası", "Dersler, sınav", false) { startActivity(Intent(this, StudyActivity::class.java)) }
+        tile(r4, "🔖", "Kaydedilenler", "Paylaş → Jarvis", false) { startActivity(Intent(this, SavedActivity::class.java)) }
+        tile(r4, "📌", "Pano", "Ana ekran widget'ı", false) { startActivity(Intent(this, PanelActivity::class.java)) }
         grid.addView(r1)
         grid.addView(r2)
+        grid.addView(r3)
+        grid.addView(r4)
         root.addView(grid)
 
         // Kullanım ve maliyet
@@ -214,7 +222,9 @@ class MainActivity : AppCompatActivity() {
         // Jarvis panosu (telefon ana ekran widget'ı)
         val panel = card(root, "📌  Jarvis panosu",
             "Telefonunun ana ekranında duran canlı pano (saatte değil). İçini sesle ya da yazıyla kurarsın: " +
-                "\"ana ekranıma vize geri sayımını, sıradaki dersimi ve işimin durumunu koy\".", null)
+                "\"ana ekranıma vize geri sayımını, sıradaki dersimi ve işimin durumunu koy\".") {
+            startActivity(Intent(this, PanelActivity::class.java))
+        }
         panelInfo = info(panel)
         actions(panel,
             "Ana ekrana ekle" to {
@@ -227,10 +237,7 @@ class MainActivity : AppCompatActivity() {
                         .setPositiveButton("Tamam", null).show()
                 }
             },
-            "Panoyu kur" to {
-                startActivity(Intent(this, ChatActivity::class.java))
-                toastNow("Yaz: \"ana ekranıma sıradaki etkinliğimi ve son işimin durumunu koy\"")
-            }
+            "Panoyu düzenle" to { startActivity(Intent(this, PanelActivity::class.java)) }
         )
 
         // Sabah brifingi

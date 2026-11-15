@@ -45,6 +45,16 @@ class ToolRegistry(private val tools: List<AssistantTool>, private val webSearch
 
     fun names(): List<String> = tools.map { it.name }
 
+    /** Kayıtlı bütün araçlar ("Yetenekler" sayfası buradan okur; yeni eklenen araç kendiliğinden görünür). */
+    fun all(): List<AssistantTool> = tools
+
+    init { current = this }
+
+    companion object {
+        /** Uygulamanın etkin araç listesi (VoiceSession kurunca dolar). */
+        @Volatile var current: ToolRegistry? = null
+    }
+
     /** API isteğindeki "tools" alanı: bizim araçlar + Anthropic'in internet araması. */
     fun definitions(only: Set<String>? = null): JSONArray {
         val arr = JSONArray()

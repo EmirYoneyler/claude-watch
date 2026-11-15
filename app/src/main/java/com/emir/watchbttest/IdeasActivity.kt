@@ -152,14 +152,27 @@ class IdeasActivity : Page() {
         if (jobs.isEmpty()) { empty("Henüz arka plan işi yok. Bir fikri görüşmede \"yap\" dediğinde burada görünür."); return }
         jobs.forEach { j ->
             val st = when (j.optString("status")) {
-                "ready" -> "PR hazır"; "report" -> "Rapor"; "nochange" -> "Değişiklik yok"; else -> "Tamamlanamadı"
+                "ready" -> "PR hazır"; "report" -> "Rapor"; "nochange" -> "Değişiklik yok"
+                "question" -> "Sana soru soruyor"; "answered" -> "Cevaplandı, devam ediyor"; "expired" -> "Soru zaman aşımına uğradı"
+                else -> "Tamamlanamadı"
             }
-            val color = when (j.optString("status")) { "ready", "report" -> Palette.OK; "nochange" -> Palette.MUTED; else -> Palette.BAD }
+            val color = when (j.optString("status")) {
+                "ready", "report" -> Palette.OK; "nochange", "answered", "expired" -> Palette.MUTED
+                "question" -> Palette.ACCENT; else -> Palette.BAD
+            }
             val c = card()
             c.meta("${j.optString("created_at").take(16).replace('T', ' ')}  ·  $st" + (if (j.optBoolean("merged")) "  ·  birleştirildi" else ""), color)
             c.heading(j.optString("title"))
             c.body(j.optString("summary"))
             val btns = ArrayList<Pair<String, () -> Unit>>()
+            if (j.optString("status") == "question") {
+                val opts = IdeaInbox.questionOptions(j)
+                c.body("Soru: " + j.optString("question") + (if (opts.isEmpty()) "" else "\nSeçenekler: " + opts.joinToString(" / ")))
+                    .setTextColor(Palette.TEXT)
+                btns += "Yazarak cevapla" to {
+                    startActivity(ChatActivity.intent(this, "\"${j.optString("title")}\" işinin sorusuna cevabım: "))
+                }
+            }
             j.optString("pr_url").takeIf { it.startsWith("http") }?.let { url -> btns += "PR'ı aç" to { openUrl(url) } }
             j.optString("report_path").takeIf { it.isNotBlank() }?.let { path ->
                 btns += "Raporu oku" to { startActivity(ReportActivity.intent(this, path, j.optString("title"))) }

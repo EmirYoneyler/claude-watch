@@ -33,7 +33,7 @@ class MemoryActivity : Page() {
         tabs(listOf("Bilgiler", "Notlar", "Rüyalar", "Dosyalar"), tab) { tab = it }
         when (tab) {
             0 -> renderFacts(facts)
-            1 -> renderNotes(notes)
+            1 -> { renderNotes(notes); renderLearned() }
             2 -> renderDreams()
             else -> renderFiles()
         }
@@ -62,7 +62,7 @@ class MemoryActivity : Page() {
 
     private fun renderNotes(notes: List<String>) {
         content.addView(label("Her sesli ya da yazılı görüşmeden sonra çıkarılan kısa özetler (en fazla 25, en yenisi üstte).", 13f, Palette.MUTED), lp(top = 12))
-        if (notes.isEmpty()) { empty("Henüz görüşme notu yok."); return }
+        if (notes.isEmpty()) empty("Henüz görüşme notu yok.")
         notes.reversed().forEach { n ->
             val c = card()
             val when_ = n.substringAfter('[', "").substringBefore(']', "")
@@ -78,6 +78,16 @@ class MemoryActivity : Page() {
                     rerender()
                 }
             })
+        }
+    }
+
+    private fun renderLearned() {
+        val learned = Memory.learnedList()
+        if (learned.isEmpty()) return
+        section("Sana anlatılan işler", "Claude'un bir işi sesli anlattıktan sonra tuttuğu kayıt; sonra \"hatırlıyor musun\" diye sorar.")
+        learned.reversed().forEach { l ->
+            val c = card()
+            if (l.startsWith("[")) { c.meta(l.substringAfter('[').substringBefore(']')); c.body(l.substringAfter("] ")) } else c.body(l)
         }
     }
 

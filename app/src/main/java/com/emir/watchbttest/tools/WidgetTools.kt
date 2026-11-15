@@ -32,7 +32,7 @@ class PanelSetTool(private val app: Context) : AssistantTool {
             "'Ana ekranıma vize geri sayımını, sıradaki dersimi ve işimin durumunu koy' gibi isteklerde kullan. " +
             "Kaynaklar: $SOURCE_HELP. Eski satırlar silinir; yalnızca bir satır eklemek için panel_add_row kullan. " +
             "ÖNEMLİ: Bu pano TELEFONUN ana ekranındaki bir widget'tır, saatte değildir. Emir widget'ı bulamazsa: Claude Watch " +
-            "uygulamasının ana ekranındaki 'Jarvis panosu' kartında 'Ana ekrana ekle' butonuna bassın; ya da telefonun ana ekranında " +
+            "uygulamasında 'Pano' sayfasını açıp 'Ana ekrana ekle' butonuna bassın (Xiaomi'de önce İzinler → Ana ekran kısayolları açılmalı); ya da telefonun ana ekranında " +
             "boş bir yere uzun basıp Widget'lar → Claude Watch → Jarvis panosu'nu sürüklesin."
     override val inputSchema = objectSchema(
         "title" to stringProp("Pano başlığı, ör. 'Bugün'"),

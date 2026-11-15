@@ -159,6 +159,26 @@
             android:label="Hafıza" />
 
         <activity
+            android:name=".SkillsActivity"
+            android:exported="false"
+            android:label="Yetenekler" />
+
+        <activity
+            android:name=".StudyActivity"
+            android:exported="false"
+            android:label="Bilek hocası" />
+
+        <activity
+            android:name=".PanelActivity"
+            android:exported="false"
+            android:label="Jarvis panosu" />
+
+        <activity
+            android:name=".SavedActivity"
+            android:exported="false"
+            android:label="Kaydedilenler" />
+
+        <activity
             android:name=".IdeaDetailActivity"
             android:exported="false"
             android:label="Fikir" />

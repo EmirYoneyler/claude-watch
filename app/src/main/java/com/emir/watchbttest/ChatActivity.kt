@@ -39,6 +39,8 @@ class ChatActivity : AppCompatActivity() {
         VoiceSession.init(this)
         AssistantService.start(this)
         setContentView(buildUi())
+        // Başka sayfadan "bunu dene" ile gelindiyse mesaj kutusu hazır dolu gelir
+        intent.getStringExtra(EXTRA_PREFILL)?.let { input.setText(it); input.setSelection(it.length) }
     }
 
     override fun onResume() {
@@ -206,6 +208,12 @@ class ChatActivity : AppCompatActivity() {
         setPadding(dp(14), dp(8), dp(14), dp(8))
         isClickable = true
         setOnClickListener { onClick() }
+    }
+
+    companion object {
+        const val EXTRA_PREFILL = "prefill"
+        fun intent(context: android.content.Context, prefill: String): Intent =
+            Intent(context, ChatActivity::class.java).putExtra(EXTRA_PREFILL, prefill)
     }
 
     private fun round(color: Int, radius: Float) = GradientDrawable().apply { setColor(color); cornerRadius = radius }

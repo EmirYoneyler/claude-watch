@@ -176,6 +176,9 @@ object Memory {
 
     @Synchronized fun noteList(): List<String> = notes()
 
+    /** Claude'un Emir'e anlattığı işler ("öğrendiklerim"), eskiden yeniye. */
+    @Synchronized fun learnedList(): List<String> = if (ready) list("learned") else emptyList()
+
     /** Gece turunun ya da geri almanın sonucu: listeleri toptan yazar (silinen bilgilerin tarihleri de temizlenir). */
     @Synchronized
     fun replaceAll(newFacts: List<String>, newNotes: List<String>) {

@@ -1,0 +1,350 @@
+package com.emir.watchbttest
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.EditText
+import android.widget.LinearLayout
+import androidx.appcompat.app.AlertDialog
+import com.emir.watchbttest.tools.MemoryTool
+import com.emir.watchbttest.tools.Study
+import com.emir.watchbttest.tools.ToolRegistry
+import com.emir.watchbttest.ui.Page
+import com.emir.watchbttest.ui.Palette
+import com.emir.watchbttest.usage.FeatureLog
+import com.emir.watchbttest.widgets.Panel
+import com.emir.watchbttest.widgets.PanelStore
+import kotlin.concurrent.thread
+
+/**
+ * Yetenekler: Claude'un yapabildiği her şey, örnek cümleyle. Liste kayıtlı araçlardan okunur;
+ * arka plan işinin eklediği yeni bir araç burada tanımlı olmasa bile "Yeni eklenenler" başlığında
+ * kendi açıklamasıyla görünür, yani hiçbir yetenek gizli kalmaz.
+ */
+class SkillsActivity : Page() {
+
+    override val pageTitle = "Yetenekler"
+
+    /** Araç adı -> (başlık, örnek cümle). Sıra, gruptaki gösterim sırasıdır. */
+    private class Skill(val tool: String?, val title: String, val example: String, val note: String = "")
+
+    private val groups: List<Pair<String, List<Skill>>> = listOf(
+        "Günlük" to listOf(
+            Skill("get_weather", "Hava durumu", "Yarın İstanbul'da hava nasıl?"),
+            Skill("set_timer", "Zamanlayıcı", "10 dakikalık zamanlayıcı kur"),
+            Skill("set_alarm", "Alarm", "Yarın 7 buçuğa alarm kur"),
+            Skill("play_music", "Müzik", "Görüşme bitince Duman'dan bir şarkı aç", "YouTube Music'te, görüşme kapanınca çalar."),
+            Skill("schedule_call", "Sonra ara", "20 dakika sonra beni ara, çamaşırı hatırlat"),
+            Skill(null, "İnternet araması", "Bugün dolar kaç lira?", "Günde ${Config.WEB_SEARCH_MAX_PER_DAY} arama sınırı var."),
+            Skill("end_call", "Görüşmeyi kapat", "Tamam, kapatabilirsin")
+        ),
+        "Takvim" to listOf(
+            Skill("list_events", "Etkinlikleri oku", "Bu hafta takvimimde ne var?"),
+            Skill("add_event", "Etkinlik ekle", "Cuma 14'e diş randevusu ekle, yarım saat önce hatırlat"),
+            Skill("delete_event", "Etkinlik sil", "Cumaki diş randevusunu sil"),
+            Skill(null, "Etkinlik hatırlatması", "", "Kendiliğinden: etkinlikten önce saat titrer (seçmediysen 10 dk önce).")
+        ),
+        "Bildirimler" to listOf(
+            Skill("kacirdiklarim", "Ne kaçırdım?", "Son iki saatte ne kaçırdım?"),
+            Skill("bildirim_ara", "Bildirimlerde ara", "Annemden mesaj geldi mi?")
+        ),
+        "Hafıza" to listOf(
+            Skill("remember", "Hatırla", "Şunu hatırla: vizem 12 Aralık'ta"),
+            Skill("forget", "Unut", "Vize tarihini unut"),
+            Skill("memory", "Not dosyaları", "Proje notlarıma şunu ekle…", "Claude uzun notları kendi dosyalarında tutar."),
+            Skill("undo_dream", "Rüyayı geri al", "Dün gece hafızada yaptığın değişiklikleri geri al"),
+            Skill(null, "Jarvis'e kaydet", "", "Herhangi bir uygulamada Paylaş → \"Jarvis'e kaydet\": yazı ya da link hafızaya not olur, özetlenir.")
+        ),
+        "Bilek hocası" to listOf(
+            Skill("add_course", "Ders ekle", "Veri yapıları dersini ekle: yığın, kuyruk, ağaç, hash tablosu"),
+            Skill("quiz_me", "Beni sına", "Beni veri yapılarından sına"),
+            Skill("answer_question", "Cevabını değerlendir", "", "Sınav sırasında cevabını söyleyince puanlar; yanlışları daha sık sorar."),
+            Skill("weak_topics", "Zayıf konular", "En zayıf olduğum konular hangileri?")
+        ),
+        "Fikirler ve kod işleri" to listOf(
+            Skill("get_ideas", "Fikirleri oku", "Yeni fikir var mı?"),
+            Skill("idea_feedback", "Fikre geri bildirim", "Bu fikri beğenmedim, benzerlerini getirme"),
+            Skill("save_idea", "Kendi fikrini kaydet", "Şu fikrimi kaydet: …"),
+            Skill("create_github_issue", "Görev aç", "Bu fikir için görev aç"),
+            Skill("delegate_task", "İşi devret (kod yaz)", "claude-watch'a karanlık tema ekle, PR aç", "GitHub'da Claude Code çalışır; bitince seni arar."),
+            Skill("get_pull_requests", "İşlerin durumu", "İşim bitti mi?"),
+            Skill("explain_job", "İşi anlat", "Son işte ne yaptın, anlat"),
+            Skill("open_file_part", "Dosya parçasını göster", "O değişikliği ekranda aç", "Yazışma ekranında ilgili kod parçası açılır."),
+            Skill("answer_job", "Takılan işe cevap", "", "İş bir soru sorarsa Claude arar; cevabınla iş devam eder."),
+            Skill("merge_pull_request", "PR birleştir", "Tamam, birleştir"),
+            Skill("cancel_task", "İşi iptal et", "O işi iptal et"),
+            Skill("read_report", "Raporu oku", "Araştırma raporunu oku"),
+            Skill("list_projects", "Projelerim", "Hangi projelerim var?"),
+            Skill("create_repo", "Yeni repo aç", "Yeni bir repo aç: …"),
+            Skill("mark_review_asked", "Tekrar sorusu", "", "Kendiliğinden: anlattığı bir işi sonra \"hatırlıyor musun\" diye sorar.")
+        ),
+        "Pano" to listOf(
+            Skill("panel_set", "Panoyu kur", "Ana ekranıma vize geri sayımını ve sıradaki etkinliğimi koy", "Telefon ana ekranındaki widget ve saatte ana ekrandan sola kaydırınca."),
+            Skill("panel_add_row", "Satır ekle", "Panoya Ankara'nın havasını ekle"),
+            Skill("panel_clear", "Panoyu temizle", "Panomu temizle")
+        ),
+        "Kendiliğinden çalışanlar" to listOf(
+            Skill(null, "Sabah brifingi", "", "Her sabah 08:30'da saate: takvim, rüya sonucu, bildirimler, harcama."),
+            Skill(null, "Gece rüyası", "", "03:00 civarı hafızayı düzenler; sonucu sabah saate gelir."),
+            Skill(null, "Fikir Avcısı araması", "", "7 ve üstü puanlı fikir çıkınca Claude seni arar."),
+            Skill(null, "Saatten yazma ve fotoğraf", "", "Saatte ClaudeWatch: yaz, hazır cümleler, fotoğraf galerisi, pano."),
+            Skill(null, "Beni ara", "beni ara", "Yazışmada \"beni ara\" yazarsan konuşma sesli devam eder.")
+        )
+    )
+
+    override fun onReady() {
+        VoiceSession.init(this)
+        FeatureLog.init(this)
+    }
+
+    override fun render() {
+        val tools = ToolRegistry.current?.all().orEmpty()
+        val counts = FeatureLog.counts(7)
+        val known = groups.flatMap { it.second }.mapNotNull { it.tool }.toSet()
+        setSubtitle("${tools.size} araç · örneğe dokun, yazışmada dene")
+
+        // Tanımı burada olmayan (arka plan işinin yeni eklediği) araçlar en üstte
+        val fresh = tools.filter { it.name !in known }
+        if (fresh.isNotEmpty()) {
+            section("Yeni eklenenler", "Son işlerin eklediği, henüz bu sayfada örneği olmayan yetenekler.")
+            fresh.forEach { t ->
+                val c = card(stroke = Palette.ACCENT)
+                c.meta(t.name + usage(counts[t.name]))
+                c.body(t.description.take(400)).setTextColor(Palette.TEXT)
+            }
+        }
+
+        groups.forEach { (name, skills) ->
+            section(name)
+            skills.forEach { s ->
+                val missing = s.tool != null && tools.isNotEmpty() && tools.none { it.name == s.tool }
+                val ex = s.example
+                val c = card(onClick = if (ex.isNotBlank() && !missing) ({ startActivity(ChatActivity.intent(this, ex)) }) else null)
+                c.heading(s.title)
+                if (ex.isNotBlank()) c.body("\"$ex\"").setTextColor(Palette.ACCENT)
+                if (s.note.isNotBlank()) c.body(s.note)
+                when {
+                    missing -> c.meta("Bu sürümde kapalı", Palette.BAD)
+                    s.tool != null -> c.meta("Son 7 gün: ${counts[s.tool] ?: 0} kez", if ((counts[s.tool] ?: 0) == 0) Palette.MUTED else Palette.OK)
+                }
+            }
+        }
+    }
+
+    private fun usage(n: Int?) = if (n == null || n == 0) "  ·  henüz kullanılmadı" else "  ·  son 7 gün $n kez"
+}
+
+/** Bilek hocası: dersler, her kavramın puanı ve bir sonraki soru zamanı, zayıf konular. */
+class StudyActivity : Page() {
+
+    override val pageTitle = "Bilek hocası"
+    private var course = 0
+
+    override fun render() {
+        val store = Study.store(this)
+        val courses = store.courses()
+        setSubtitle("${courses.size} ders")
+        val top = card()
+        top.heading("Sesle çalışma")
+        top.body("Bir dersi konularıyla eklersin; Claude görüşmede soru sorar, cevabını puanlar. Doğru bildiğini seyrek, " +
+            "yanlış bildiğini 10 dakika sonra yeniden sorar.")
+        actions(top,
+            "Ders ekle" to { startActivity(ChatActivity.intent(this, "Şu dersi ekle: [ders adı]. Konular: ")) },
+            "Beni sına" to { startActivity(ChatActivity.intent(this, "Beni sına")) }
+        )
+        if (courses.isEmpty()) { empty("Henüz ders yok. \"Veri yapıları dersini ekle: yığın, kuyruk, ağaç\" diyerek başla."); return }
+
+        val weak = store.weakest(null, 5)
+        if (weak.isNotEmpty()) {
+            section("En zayıf konular")
+            val c = card()
+            weak.forEach { (crs, k) ->
+                c.meta("$crs  ·  ${k.name}")
+                bar(c, k.score / 100f, "%${k.score}", color(k.score))
+            }
+        }
+
+        if (course >= courses.size) course = 0
+        section("Dersler")
+        chips(courses.map { "$it ${store.concepts(it).size}" }, course) { course = it }
+        val name = courses[course]
+        val concepts = store.concepts(name).sortedBy { it.score }
+        val avg = if (concepts.isEmpty()) 0 else concepts.sumOf { it.score } / concepts.size
+        val now = System.currentTimeMillis()
+        val due = concepts.count { it.nextDue <= now }
+        val head = card()
+        head.heading(name)
+        head.body("${concepts.size} kavram · ortalama %$avg · $due tanesi şimdi sorulmaya hazır")
+        actions(head, "Bu dersten sına" to { startActivity(ChatActivity.intent(this, "Beni $name dersinden sına")) })
+        concepts.forEach { k ->
+            val c = card()
+            c.heading(k.name)
+            bar(c, k.score / 100f, "%${k.score}", color(k.score))
+            c.meta(if (k.nextDue <= now) "Sorulmaya hazır" else "Sonraki soru: ${date(k.nextDue)}")
+            if (k.lastQuestion.isNotBlank()) c.body("Son soru: ${k.lastQuestion}", maxLines = 3)
+        }
+    }
+
+    private fun color(score: Int) = when {
+        score >= 70 -> Palette.OK
+        score >= 40 -> Palette.WARN
+        else -> Palette.BAD
+    }
+}
+
+/** Jarvis panosu: telefon ana ekranındaki widget'ın (ve saatteki panonun) içeriği; buradan da düzenlenir. */
+class PanelActivity : Page() {
+
+    override val pageTitle = "Jarvis panosu"
+    private var refreshing = false
+
+    override fun onResume() {
+        super.onResume()
+        rerender()
+    }
+
+    override fun render() {
+        val pinned = Panel.isPinned(this)
+        val spec = Panel.store(this).get()
+        val st = Panel.state(this)
+        setSubtitle(if (pinned) "Ana ekranda ekli" else "Ana ekrana eklenmedi")
+
+        // Önizleme: widget'ta ne görünüyorsa
+        section("Şu an panoda", if (st.updatedAt > 0) "Güncellendi ${ago(st.updatedAt)}" else "Henüz tazelenmedi")
+        val pv = card(stroke = Palette.ACCENT)
+        pv.heading(st.title)
+        if (spec.rows.isEmpty()) pv.body("Pano boş. Aşağıdan satır ekle ya da Claude'a \"ana ekranıma vize geri sayımını koy\" de.")
+        else st.lines.forEach { l ->
+            pv.meta(l.label)
+            pv.body(l.value.ifBlank { "…" }).setTextColor(Palette.TEXT)
+        }
+        actions(pv, (if (refreshing) "Yenileniyor…" else "Şimdi yenile") to { refresh() })
+
+        section("Satırlar", "En çok ${PanelStore.MAX_ROWS} satır")
+        spec.rows.forEach { r ->
+            val c = card()
+            c.heading(r.label)
+            c.meta(r.source.help + (if (r.arg.isNotBlank()) "  ·  ${r.arg}" else ""))
+            actions(c, "Kaldır" to {
+                Panel.store(this).set(spec.title, spec.rows.filter { it != r })
+                refresh()
+            })
+        }
+        val add = card(onClick = { addRow() })
+        add.addView(label("＋  Satır ekle", 15f, Palette.ACCENT, bold = true))
+        if (spec.rows.isNotEmpty()) {
+            val clear = card()
+            actions(clear, "Panoyu temizle" to { confirm("Pano temizlensin mi?", "Bütün satırlar silinir.", "Temizle") { Panel.store(this).clear(); refresh() } })
+        }
+
+        section("Nerede görünür")
+        val where = card(stroke = if (pinned) null else Palette.WARN)
+        where.heading(if (pinned) "Telefon ana ekranı: ekli ✓" else "Telefon ana ekranı: henüz eklenmedi")
+        where.body("1) \"Ana ekrana ekle\"ye bas, açılan pencerede Ekle de.\n" +
+            "2) Pencere açılmazsa (Xiaomi): \"İzinler\"e bas → Diğer izinler → \"Ana ekran kısayolları\"nı aç, sonra tekrar dene.\n" +
+            "3) Elle: telefonun ana ekranında boş yere uzun bas ya da iki parmakla sıkıştır → Widget'lar → en alttaki " +
+            "\"Android widget'ları\" bölümünde Claude Watch → Jarvis panosu.")
+        actions(where,
+            "Ana ekrana ekle" to {
+                if (Panel.requestPin(applicationContext)) toast("Pencere açıldıysa Ekle'ye bas; açılmadıysa İzinler'e bak")
+                else toast("Bu ana ekran otomatik eklemeyi desteklemiyor; 3. yolu dene")
+            },
+            "İzinler" to { openPermissions() }
+        )
+        val watch = card()
+        watch.heading("Saat")
+        watch.body("Saatte ClaudeWatch ana ekranındayken sola kaydır: aynı pano. Geri dönmek için sağa kaydır.")
+    }
+
+    private fun refresh() {
+        if (refreshing) return
+        refreshing = true
+        rerender()
+        val app = applicationContext
+        thread(name = "panel-refresh") {
+            try {
+                val st = Panel.resolveAndSave(app)
+                WatchLink.panel(st)
+                Panel.refreshNow(app) // widget'ı da çizdirir
+            } catch (e: Exception) {
+                AppLog.log("Pano yenilenemedi: ${e.message}")
+            }
+            main.post { refreshing = false; if (!isFinishing) rerender() }
+        }
+    }
+
+    private fun addRow() {
+        val spec = Panel.store(this).get()
+        if (spec.rows.size >= PanelStore.MAX_ROWS) { toast("Pano dolu (en çok ${PanelStore.MAX_ROWS} satır)"); return }
+        val sources = PanelStore.Source.values()
+        AlertDialog.Builder(this).setTitle("Ne gösterilsin?")
+            .setItems(sources.map { it.help }.toTypedArray()) { _, i -> askRow(sources[i]) }
+            .setNegativeButton("Vazgeç", null).show()
+    }
+
+    private fun askRow(src: PanelStore.Source) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val labelIn = EditText(this).apply { hint = "Etiket (ör. Vize, Hava, Sıradaki)" }
+        val argIn = EditText(this).apply {
+            hint = when (src.key) {
+                "countdown" -> "Tarih: 2026-12-12 ya da 2026-12-12 09:00"
+                "weather" -> "Yer (boşsa İstanbul)"
+                "study_due" -> "Ders adı (boşsa hepsi)"
+                "job_status" -> "İşin adından bir parça (boşsa son iş)"
+                else -> "Boş bırak"
+            }
+        }
+        box.addView(labelIn)
+        box.addView(argIn)
+        AlertDialog.Builder(this).setTitle(src.help.substringBefore(" (")).setView(box)
+            .setPositiveButton("Ekle") { _, _ ->
+                val label = labelIn.text.toString().trim().ifBlank { src.help.substringBefore(" (").take(20) }
+                val ok = Panel.store(this).addRow(PanelStore.Row(label, src, argIn.text.toString().trim()))
+                if (!ok) toast("Satır eklenemedi (pano dolu olabilir)")
+                refresh()
+            }
+            .setNegativeButton("Vazgeç", null).show()
+    }
+
+    /** Xiaomi'nin izin ekranı; yoksa uygulama bilgisi. */
+    private fun openPermissions() {
+        try {
+            startActivity(Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", packageName))
+        } catch (e: Exception) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+}
+
+/** Kaydedilenler: Paylaş → "Jarvis'e kaydet" ile hafızaya atılan notlar (özet ve etiketleriyle). */
+class SavedActivity : Page() {
+
+    override val pageTitle = "Kaydedilenler"
+    private lateinit var files: MemoryTool
+
+    override fun onReady() {
+        files = MemoryTool.init(this)
+    }
+
+    override fun render() {
+        val list = files.listFiles().filter { it.first.contains("/${MemoryTool.SAVED_DIR}/") }.reversed()
+        setSubtitle("${list.size} not")
+        val top = card()
+        top.heading("Nasıl kaydedilir")
+        top.body("Herhangi bir uygulamada (tarayıcı, X, WhatsApp…) Paylaş'a bas → \"Jarvis'e kaydet\". Yazı ya da link buraya not olur, " +
+            "Claude kısa bir özet ve etiket ekler. Sonra görüşmede \"geçen kaydettiğim makale neydi\" diye sorabilirsin.")
+        if (list.isEmpty()) { empty("Henüz kaydedilmiş bir şey yok."); return }
+        list.forEach { (path, _) ->
+            val text = files.readFile(path).orEmpty()
+            val url = Regex("https?://\\S+").find(text)?.value
+            val c = card()
+            c.meta(path.substringAfterLast('/').removeSuffix(".md"))
+            c.body(text.take(1200), maxLines = 14).setTextIsSelectable(true)
+            val btns = ArrayList<Pair<String, () -> Unit>>()
+            if (url != null) btns += "Linki aç" to { openUrl(url) }
+            btns += "Claude'a sor" to { startActivity(ChatActivity.intent(this, "Kaydettiğim şu not hakkında: ${path.substringAfterLast('/')} — ")) }
+            btns += "Sil" to { confirm("Not silinsin mi?", path.substringAfterLast('/'), "Sil") { files.deleteFile(path); rerender() } }
+            actions(c, *btns.toTypedArray())
+        }
+    }
+}
