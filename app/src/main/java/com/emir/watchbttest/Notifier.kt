@@ -71,6 +71,23 @@ object Notifier {
         }
     }
 
+    /** "Jarvis'e kaydedildi" bildirimi (Paylaş menüsünden). */
+    fun showSaved(context: Context, title: String, text: String) {
+        val n = NotificationCompat.Builder(context, CH_REPLIES)
+            .setSmallIcon(android.R.drawable.ic_menu_save)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setTimeoutAfter(8000)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(4244, n)
+        } catch (e: SecurityException) {
+            AppLog.log("Bildirim izni yok; kaydedildi bildirimi gösterilemedi.")
+        }
+    }
+
     /** Fikir bildirimi; Huawei Health saate iletir. */
     fun showIdea(context: Context, title: String, text: String, open: Intent? = null) {
         val n = NotificationCompat.Builder(context, CH_IDEAS)
