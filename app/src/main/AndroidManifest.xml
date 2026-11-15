@@ -108,6 +108,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Her uygulamadan Paylaş -> "Jarvis'e kaydet" (yazı/link ve görsel; görsel saklanmaz) -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="Jarvis'e kaydet"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ReportActivity"
             android:exported="false"

@@ -79,6 +79,53 @@ class MemoryTool(private val root: File) : AssistantTool {
         }
     }
 
+    /**
+     * Paylaş menüsünden gelen içeriği /memories/saved/<tarih>-<kısa-ad>.md olarak yazar (yol güvenli,
+     * boyut sınırlı). Başarıysa sanal yolu, dolu/hatalıysa null döner. Görsel saklanmaz; link içeriği çekilmez.
+     */
+    fun saveShared(source: String, text: String, nowMillis: Long = System.currentTimeMillis()): String? = synchronized(LOCK) {
+        try {
+            root.mkdirs()
+            val raw = text.trim()
+            if (raw.isEmpty()) return null
+            val body = raw.take(MAX_SHARED_CHARS)
+            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            val date = fmt.format(java.util.Date(nowMillis))
+            val time = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(nowMillis))
+            val slug = slugOf(body)
+            var path = "$ROOT_NAME/$SAVED_DIR/$date-$slug.md"
+            var n = 2
+            while (resolve(path, forWrite = true).exists()) path = "$ROOT_NAME/$SAVED_DIR/$date-$slug-${n++}.md"
+            val url = Regex("https?://\\S+").find(body)?.value
+            val srcClean = source.replace(Regex("[\\r\\n\\p{Cntrl}]"), " ").trim().take(80).ifEmpty { "bilinmiyor" }
+            val content = buildString {
+                append("# ").append(body.lineSequence().first().take(80)).append('\n')
+                append("- kaynak: ").append(srcClean).append('\n')
+                append("- zaman: ").append(time).append('\n')
+                if (url != null) append("- url: ").append(url).append('\n')
+                append("\n").append(body).append('\n')
+            }
+            val f = resolve(path, forWrite = true)
+            if (limitError(f, content) != null) return null
+            f.parentFile?.mkdirs()
+            f.writeText(content)
+            path
+        } catch (e: PathException) {
+            null
+        }
+    }
+
+    /** Dosya adı için kısa, güvenli ad (harf/rakam/tire). */
+    private fun slugOf(text: String): String {
+        val first = text.lineSequence().first()
+            .replace(Regex("https?://"), "")
+            .lowercase(java.util.Locale.ROOT)
+            .map { c -> if (c in 'a'..'z' || c in '0'..'9') c else if (c in "çğıöşü") "cgiosu"["çğıöşü".indexOf(c)] else '-' }
+            .joinToString("")
+            .replace(Regex("-+"), "-").trim('-').take(30).trim('-')
+        return first.ifEmpty { "not" }
+    }
+
     // ---------- Komutlar ----------
 
     private fun view(path: String, range: Pair<Int, Int>?): String {
@@ -247,6 +294,8 @@ class MemoryTool(private val root: File) : AssistantTool {
         const val MAX_FILE_CHARS = 6_000
         const val MAX_TOTAL_BYTES = 60_000L
         const val MAX_FILES = 40
+        const val MAX_SHARED_CHARS = 2_000
+        const val SAVED_DIR = "saved"
         private const val MAX_VIEW_CHARS = 16_000
         private const val MAX_DEPTH = 3
         private const val MAX_NAME = 80

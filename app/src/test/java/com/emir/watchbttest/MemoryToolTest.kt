@@ -99,4 +99,34 @@ class MemoryToolTest {
         assertEquals(1, tool.deleteAll())
         assertTrue(tool.listFiles().isEmpty())
     }
+
+    @Test fun sharedNoteIsWrittenSafely() {
+        val now = 1_700_000_000_000L
+        val p = tool.saveShared("com.android.chrome", "Kamp yeri ../../etc/passwd\nhttps://ornek.com/kamp", now)!!
+        assertTrue(p, p.startsWith("/memories/saved/2023-11-1") && p.endsWith(".md"))
+        val text = File(root, p.removePrefix("/memories/")).readText()
+        assertTrue(text.contains("- kaynak: com.android.chrome"))
+        assertTrue(text.contains("- url: https://ornek.com/kamp"))
+        // Aynı gün aynı başlık: üzerine yazmaz
+        val p2 = tool.saveShared("x", "Kamp yeri ../../etc/passwd\nhttps://ornek.com/kamp", now)!!
+        assertNotEquals(p, p2)
+        assertEquals(2, tool.listFiles().size)
+    }
+
+    @Test fun sharedNoteNameCannotEscape() {
+        val p = tool.saveShared("..\\..", "../../../evil \\ %2e%2e/x .hidden", 0L)!!
+        assertFalse(p.substringAfter("/memories/").contains(".."))
+        assertTrue(File(root, p.removePrefix("/memories/")).canonicalPath.startsWith(root.canonicalPath))
+        assertFalse(File(base, "evil.md").exists())
+        assertNull(tool.saveShared("x", "   "))
+    }
+
+    @Test fun sharedNoteIsSizeLimited() {
+        val p = tool.saveShared("x", "a".repeat(50_000))!!
+        assertTrue(File(root, p.removePrefix("/memories/")).readText().length <= MemoryTool.MAX_FILE_CHARS)
+        assertTrue(tool.readFile(p)!!.length < MemoryTool.MAX_SHARED_CHARS + 500)
+        repeat(MemoryTool.MAX_FILES + 5) { tool.saveShared("x", "not $it") }
+        assertTrue(tool.listFiles().size <= MemoryTool.MAX_FILES)
+        assertNull(tool.saveShared("x", "bir not daha"))
+    }
 }
