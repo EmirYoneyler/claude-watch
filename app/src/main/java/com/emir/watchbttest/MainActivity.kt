@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         requestRuntimePermissions()
         AssistantService.start(this)
         DreamWorker.schedule(this)
+        FeatureReportWorker.schedule(this)
         BriefingWorker.schedule(this)
         if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) Updater.checkAndInstall(this)
     }

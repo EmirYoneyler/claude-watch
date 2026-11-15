@@ -79,6 +79,13 @@ object FeatureLog {
         return entries.filter { it.time >= since }.groupingBy { it.channel }.eachCount()
     }
 
+    /** En eski kayıttan bu yana kaç gün geçti (kayıt yoksa 0); karne "yeterli veri var mı" diye bununla bakar. */
+    @Synchronized
+    fun dataDays(now: Long = System.currentTimeMillis()): Int {
+        val first = entries.minOfOrNull { it.time } ?: return 0
+        return ((now - first) / DAY_MS).toInt().coerceAtLeast(1)
+    }
+
     /** Bilinen araç adlarını saklar; ekran, hiç çağrılmayanları bununla bulur. */
     @Synchronized
     fun setKnownTools(names: Collection<String>) {
