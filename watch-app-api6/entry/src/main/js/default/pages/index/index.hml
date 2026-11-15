@@ -17,8 +17,7 @@
         </div>
     </div>
     <stack if="{{ photoMode }}" class="screen">
-        <image class="photo" src="{{ photoSrc }}"></image>
-        <text class="photo-name">{{ photoName }}</text>
+        <image class="photo" src="{{ photoSrc }}" onclick="closePhoto"></image>
         <text class="photo-close" onclick="closePhoto">Kapat</text>
     </stack>
     <div if="{{ quickMode }}" class="screen">

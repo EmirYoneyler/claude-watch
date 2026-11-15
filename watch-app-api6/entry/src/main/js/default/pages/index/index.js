@@ -12,7 +12,7 @@ var MAX_ROWS = 60;        // saatin belleği küçük: en fazla bu kadar satır 
 var client = null;
 var PHOTO_DIR = 'internal://app/';
 var photoDir = PHOTO_DIR;
-var lastFileEvent = '';
+var lastPhoto = '';
 
 // Klavye: iki sayfa, 24'er tuş
 var KEY_PAGES = [
@@ -70,7 +70,6 @@ export default {
         keysMode: false,
         photoMode: false,
         photoSrc: '',
-        photoName: '',
         draftView: '',
         pageLabel: '123',
         t0: '',
@@ -204,11 +203,6 @@ export default {
     },
 
     showPhoto(data) {
-        try {
-            lastFileEvent = JSON.stringify(data && data.raw ? data.raw : data);
-        } catch (e) {
-            lastFileEvent = String(data);
-        }
         // Dosya olayı: Wear Engine çoğu zaman yalnızca klasörü verir (internal://app/).
         // Dosyanın adı telefondan ayrıca "P|ad" mesajıyla gelir.
         var name = data && data.name ? String(data.name) : '';
@@ -223,55 +217,17 @@ export default {
     },
 
     openPhoto(src) {
-        var that = this;
-        this.photoSrc = src;
-        this.photoName = src;
-        this.setMode('photo');
-        // Teşhis: dosya gerçekten orada mı, olay neyi söylüyor?
-        var lines = [];
-        var show = function () {
-            var t = '';
-            for (var i = 0; i < lines.length; i++) {
-                var l = lines[i];
-                for (var j = 0; j < l.length; j += 22) {
-                    t += l.substring(j, j + 22) + '\n';
-                }
-            }
-            that.photoName = t;
-        };
-        var tryGet = function (uri, label) {
+        // Saatte yer dolmasın: bir önceki fotoğrafı sil
+        if (lastPhoto && lastPhoto !== src) {
             try {
-                file.get({
-                    uri: uri,
-                    success: function (d) { lines.push(label + ' var ' + (d && d.length)); show(); },
-                    fail: function (d, code) { lines.push(label + ' yok ' + code); show(); }
-                });
+                file.delete({ uri: lastPhoto });
             } catch (e) {
-                lines.push(label + ' ' + e);
-                show();
             }
-        };
-        var name = src.substring(src.lastIndexOf('/') + 1);
-        tryGet(src, 'A');
-        tryGet('internal://app/' + name, 'B');
-        tryGet('internal://app', 'C');
-        try {
-            file.list({
-                uri: 'internal://app',
-                success: function (d) {
-                    var l = (d && d.fileList) || [];
-                    var t = 'L' + l.length + ':';
-                    for (var i = 0; i < l.length && i < 4; i++) {
-                        t += String(l[i].uri).substring(String(l[i].uri).lastIndexOf('/') + 1) + ',';
-                    }
-                    lines.push(t);
-                    show();
-                },
-                fail: function (d, code) { lines.push('L hata ' + code); show(); }
-            });
-        } catch (e) {
         }
-        show();
+        lastPhoto = src;
+        this.photoSrc = src;
+        this.status = 'Hazir';
+        this.setMode('photo');
     },
 
     closePhoto() {

@@ -16,7 +16,7 @@ import android.widget.Toast
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import kotlin.concurrent.thread
-import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Telefondaki bir fotoğrafı saat ekranına göre (466x466) küçültüp ortalar ve Wear Engine ile
@@ -26,8 +26,8 @@ object PhotoToWatch {
 
     // Saat (lite wearable) PNG/JPEG dosyasını çizemiyor; kendi ham resim biçimini (.bin) istiyor:
     //   u32 LE 256 (ARGB8888) | u32 LE genişlik + (yükseklik << 16) | piksel başına B,G,R,A
-    // (ace-loader lite-image2bin.js ile aynı). 240x240 ≈ 230 KB.
-    private const val SIZE = 240
+    // (ace-loader lite-image2bin.js ile aynı). 320x320 ≈ 400 KB, Bluetooth'ta birkaç saniye.
+    private const val SIZE = 320
 
     fun send(context: Context, uri: Uri) {
         val app = context.applicationContext
@@ -54,13 +54,13 @@ object PhotoToWatch {
         }
     }
 
-    /** Fotoğrafı döndürür (EXIF), ekranı dolduracak şekilde ortadan kırpar, JPEG olarak kaydeder. */
+    /** Fotoğrafı döndürür (EXIF), kare içine sığdırır, saatin ham resim biçiminde kaydeder. */
     private fun prepare(context: Context, uri: Uri): File {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= SIZE && bounds.outHeight / (sample * 2) >= SIZE) sample *= 2
+        while (bounds.outWidth / (sample * 2) >= SIZE || bounds.outHeight / (sample * 2) >= SIZE) sample *= 2
         val raw = resolver.openInputStream(uri).use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: error("resim çözülemedi")
@@ -84,7 +84,8 @@ object PhotoToWatch {
         val m = Matrix()
         val w = if (rotation % 180f == 0f) raw.width else raw.height
         val h = if (rotation % 180f == 0f) raw.height else raw.width
-        val scale = max(SIZE.toFloat() / w, SIZE.toFloat() / h)
+        // Kırpmadan sığdır: dikey ekran görüntüleri (harita vb.) bütün görünsün, kenarlar siyah kalır
+        val scale = min(SIZE.toFloat() / w, SIZE.toFloat() / h)
         m.postTranslate(-raw.width / 2f, -raw.height / 2f)
         m.postRotate(rotation)
         m.postScale(scale, scale)
