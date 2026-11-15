@@ -49,7 +49,7 @@ object Usage {
         }
     }
 
-    private const val MAX_SESSIONS = 80
+    private const val MAX_SESSIONS = 200
     private lateinit var prefs: SharedPreferences
     private val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private val current = Delta()
@@ -57,8 +57,38 @@ object Usage {
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
+        appCtx = context.applicationContext
         prefs = context.applicationContext.getSharedPreferences("claude_usage", Context.MODE_PRIVATE)
     }
+
+    private var appCtx: Context? = null
+
+    // ---- Günlük harcama sınırı: geçilince bir kez bildirim ----
+
+    /** Günlük uyarı sınırı (USD); 0 = kapalı. */
+    fun dailyBudget(): Double = if (::prefs.isInitialized) prefs.getFloat("budget", 1.0f).toDouble() else 1.0
+
+    fun setDailyBudget(usd: Double) {
+        if (!::prefs.isInitialized) return
+        prefs.edit().putFloat("budget", usd.toFloat()).remove("budget_warned").apply()
+    }
+
+    private fun checkBudget() {
+        val ctx = appCtx ?: return
+        val limit = dailyBudget()
+        if (limit <= 0) return
+        val today = dayFmt.format(Date())
+        if (prefs.getString("budget_warned", "") == today) return
+        val spent = total { isToday(it) }.cost()
+        if (spent < limit) return
+        prefs.edit().putString("budget_warned", today).apply()
+        Notifier.showReply(ctx, "Bugünkü Claude harcaması ${cents(spent)} oldu; günlük sınırın ${cents(limit)}. Sınırı ana ekrandaki Kullanım kartından değiştirebilirsin.")
+    }
+
+    /** Ana ekran ve saat için kısa özet: bugün, bu ay, son kayıt. */
+    fun todayLine(): String = "Bugün ${cents(total { isToday(it) }.cost())}"
+
+    fun lastEntry(): JSONObject? = sessions().lastOrNull()
 
     /** ClaudeClient her istekten sonra çağırır (arka plan iş parçacığı). */
     @Synchronized
@@ -181,5 +211,8 @@ object Usage {
     fun cents(usd: Double): String =
         if (usd < 0.01) String.format(Locale.US, "%.2f¢", usd * 100) else String.format(Locale.US, "$%.3f", usd)
 
-    private fun save(list: List<JSONObject>) = prefs.edit().putString("sessions", JSONArray(list).toString()).apply()
+    private fun save(list: List<JSONObject>) {
+        prefs.edit().putString("sessions", JSONArray(list).toString()).apply()
+        try { checkBudget() } catch (e: Exception) { }
+    }
 }

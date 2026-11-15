@@ -66,7 +66,7 @@ class UsageActivity : AppCompatActivity() {
         val cacheShare = if (month.input + month.cacheRead + month.cacheWrite > 0)
             100 * month.cacheRead / (month.input + month.cacheRead + month.cacheWrite) else 0
         root.addView(text("Önbellekten okunan: %$cacheShare (ne kadar yüksekse o kadar ucuz)", 13f, dim = true))
-        root.addView(text("Sadece saatten konuşmaları sayar. Fikir Avcısı ve arka plan işleri aboneliğinden gider. " +
+        root.addView(text("Sesli görüşmeleri, yazışmaları (💬) ve gece rüyasını (🌙) sayar. Fikir Avcısı ve arka plan işleri aboneliğinden gider. " +
             "Tutar yaklaşık; kesin rakam Anthropic konsolunda.", 12f, dim = true))
 
         root.addView(text("Görüşmeler", 18f, bold = true).apply { setPadding(0, dp(16), 0, dp(6)) })

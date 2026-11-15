@@ -85,7 +85,11 @@ object Dream {
      */
     fun run(context: Context, claude: ClaudeClient, force: Boolean = false): Result =
         try {
-            runInner(context, claude, force).also { saveLastRun(it.message, it.changed) }
+            runInner(context, claude, force).also {
+                saveLastRun(it.message, it.changed)
+                // Sonuç saatte de görünsün (saat kapalıysa açılınca geçmişle gelir)
+                if (it.changed || force) WatchLink.record('C', "Gece rüyası: ${it.message}")
+            }
         } catch (e: Exception) {
             saveLastRun("Hata: ${e.message}", false)
             throw e

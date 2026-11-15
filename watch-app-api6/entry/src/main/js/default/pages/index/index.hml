@@ -4,6 +4,7 @@
         <text class="home-from">Claude</text>
         <text class="home-hello">{{ greeting }}</text>
         <text class="home-sub">{{ homeSub }}</text>
+        <text class="home-cost">{{ costLine }}</text>
         <text class="home-hint">{{ homeHint }}</text>
     </div>
     <div if="{{ menuMode }}" class="screen" onswipe="onMenuSwipe">

@@ -156,7 +156,10 @@ object TextChat {
         thread(name = "claude-text-$myTurn") {
             var actions: List<String> = emptyList()
             val error = try {
-                actions = VoiceSession.client(app).ask(msgs, listener, CHANNEL_NOTE, channel = com.emir.watchbttest.usage.FeatureLog.TEXT)
+                // Her yazılı mesaj kullanım ekranında ayrı satır (eskiden son sesli görüşmenin üstüne yazılıyordu)
+                actions = Usage.separate("💬 " + text.take(40)) {
+                    VoiceSession.client(app).ask(msgs, listener, CHANNEL_NOTE, channel = com.emir.watchbttest.usage.FeatureLog.TEXT)
+                }
                 null
             } catch (e: Exception) {
                 e
@@ -168,6 +171,7 @@ object TextChat {
     private fun finish(error: Exception?, raw: String, actions: List<String>, sources: List<Pair<String, String>>) {
         busy = false
         WatchLink.status("Hazır")
+        WatchLink.cost()
         if (error != null) AppLog.log("Claude hatası (yazılı): ${error.message}")
         val reply = raw.replace(Regex("\\[İşlem kaydı:[^\\]]*\\]?"), "").trim()
         if (reply.isEmpty()) {

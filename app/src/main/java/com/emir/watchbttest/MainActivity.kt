@@ -68,6 +68,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var dreamButton: TextView
     private lateinit var ideaInfo: TextView
     private lateinit var notifInfo: TextView
+    private lateinit var costToday: TextView
+    private lateinit var costMonth: TextView
+    private lateinit var costLast: TextView
+    private lateinit var briefInfo: TextView
+    private lateinit var briefToggle: TextView
 
     private var dreaming = false
     private val hideToast = Runnable { toast.animate().alpha(0f).setDuration(250).withEndAction { toast.visibility = View.GONE } }
@@ -90,11 +95,13 @@ class MainActivity : AppCompatActivity() {
         IdeaInbox.init(this)
         Memory.init(this)
         NotificationStore.init(this)
+        Usage.init(this)
 
         setContentView(buildUi())
         requestRuntimePermissions()
         AssistantService.start(this)
         DreamWorker.schedule(this)
+        BriefingWorker.schedule(this)
         if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) Updater.checkAndInstall(this)
     }
 
@@ -168,8 +175,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(chips)
 
         // Eksik kurulum adımları (hepsi tamamsa gizlenir)
-        setupCard = card(root, "Kurulumu tamamla", "Eksik adımlar; her birine bir kez dokunman yeter.")
-        setupCard.background = round(CARD, dp(18).toFloat(), ACCENT)
+        setupCard = card(root, "Kurulum", null)
         setupRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         setupCard.addView(setupRows)
 
@@ -186,6 +192,32 @@ class MainActivity : AppCompatActivity() {
         grid.addView(r1)
         grid.addView(r2)
         root.addView(grid)
+
+        // Kullanım ve maliyet
+        val use = card(root, "💰  Kullanım", null)
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        costToday = statBox(stats, "Bugün")
+        costMonth = statBox(stats, "Bu ay")
+        use.addView(stats)
+        costLast = info(use)
+        actions(use,
+            "Tüm görüşmeler" to { startActivity(Intent(this, UsageActivity::class.java)) },
+            "Günlük sınır" to { chooseBudget() }
+        )
+
+        // Sabah brifingi
+        val brief = card(root, "☀️  Sabah brifingi",
+            "Her sabah 08:30'da saate ve bildirime: bugünün takvimi, gece rüyasının sonucu, kaçan bildirimler, yeni fikirler, dünkü harcama. Claude çağrılmaz, ücretsizdir.")
+        briefInfo = info(brief)
+        val briefRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        briefRow.addView(buttonView("Şimdi göster", BTN, TEXT) { briefNow() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        briefToggle = buttonView("", BTN, TEXT) {
+            Briefing.setEnabled(this, !Briefing.isEnabled(this))
+            toastNow(if (Briefing.isEnabled(this)) "Sabah brifingi açıldı (08:30)." else "Sabah brifingi kapatıldı.")
+        }
+        briefRow.addView(briefToggle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        brief.addView(briefRow)
 
         // Saat
         val watch = card(root, "⌚  Saat", null)
@@ -217,7 +249,6 @@ class MainActivity : AppCompatActivity() {
                 else IdeaInbox.callAbout(last, test = true)
             }
         )
-        actions(idea, "Kullanım ve maliyet" to { startActivity(Intent(this, UsageActivity::class.java)) })
 
         // Bildirimler
         val notif = card(root, "🔔  Bildirimler", "\"Ne kaçırdım?\" diye sorduğunda okunur. Kayıtlar yalnızca telefonda kalır, doğrulama kodları saklanmaz.")
@@ -307,19 +338,40 @@ class MainActivity : AppCompatActivity() {
         chipCall.text = if (callReady) "●  Arama hazır" else "●  Arama kurulumu eksik"
         chipCall.setTextColor(if (callReady) OK else WARN)
 
-        // Eksik adımlar
+        // Kurulum adımları: hepsi her zaman görünür (tamamlananlar ✓, yine de açılabilir)
         setupRows.removeAllViews()
-        val missing = ArrayList<Pair<String, () -> Unit>>()
-        if (account == false) missing += "Arama hesabını kaydet ve aç" to {
-            CallControl.registerAccount(this)
-            CallControl.openAccountSettings(this)
-        }
-        if (!redirect) missing += "Saatten aramayı etkinleştir" to { requestRedirectRole() }
-        if (!isIgnoringBatteryLimits()) missing += "Pil kısıtlamasını kaldır" to { requestNoBatteryLimits() }
-        if (!Settings.canDrawOverlays(this)) missing += "Arka planda açılma izni" to { openOverlaySettings() }
-        if (!watchOn) missing += "Saati bağla (saatte ClaudeWatch açık olsun)" to { WatchLink.connect(this) }
-        missing.forEach { (label, action) -> setupRow(label, action) }
-        setupCard.visibility = if (missing.isEmpty()) View.GONE else View.VISIBLE
+        val steps = listOf<Triple<String, Boolean, () -> Unit>>(
+            Triple("Arama hesabı", account != false, {
+                CallControl.registerAccount(this)
+                CallControl.openAccountSettings(this)
+            }),
+            Triple("Saatten arama", redirect, { requestRedirectRole() }),
+            Triple("Pil kısıtlaması yok", isIgnoringBatteryLimits(), { requestNoBatteryLimits() }),
+            Triple("Arka planda açılma", Settings.canDrawOverlays(this), { openOverlaySettings() }),
+            Triple("Saat bağlı", watchOn, { WatchLink.connect(this) })
+        )
+        steps.forEach { (label, done, action) -> setupRow(label, done, action) }
+        val missingCount = steps.count { !it.second }
+        setupCard.background = round(CARD, dp(18).toFloat(), if (missingCount > 0) ACCENT else null)
+        (setupCard.getChildAt(0) as TextView).text =
+            if (missingCount > 0) "Kurulum · $missingCount adım eksik" else "Kurulum · hepsi tamam ✓"
+
+        val today = Usage.total { Usage.isToday(it) }
+        val month = Usage.total { Usage.isThisMonth(it) }
+        costToday.text = Usage.cents(today.cost())
+        costMonth.text = Usage.cents(month.cost())
+        val budget = Usage.dailyBudget()
+        costLast.text = (Usage.lastEntry()?.let { e ->
+            val d = Usage.Delta.from(e)
+            val mins = ((e.optLong("end") - e.optLong("t")) / 60_000).coerceAtLeast(0)
+            "Son: ${e.optString("label").ifBlank { "görüşme" }.take(40)} · $mins dk · ${Usage.cents(d.cost())} · ${ago(e.optLong("t"))}"
+        } ?: "Henüz kayıt yok.") +
+            "\nGünlük uyarı sınırı: " + (if (budget <= 0) "kapalı" else Usage.cents(budget)) +
+            " · bugün ${today.webSearches}/${Config.WEB_SEARCH_MAX_PER_DAY} internet araması"
+
+        val briefOn = Briefing.isEnabled(this)
+        briefInfo.text = if (briefOn) "Açık · her gün 08:30" else "Kapalı"
+        briefToggle.text = if (briefOn) "Kapat" else "Aç"
 
         watchInfo.text = if (watchOn) "Bağlı. Saatte yazma, hızlı cevaplar ve fotoğraf galerisi kullanılabilir."
         else "Saat bağlı değil. Saatte ClaudeWatch uygulamasını aç; telefon kendiliğinden bağlanmayı dener."
@@ -396,6 +448,54 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun briefNow() {
+        val app = applicationContext
+        thread(name = "briefing-manual") {
+            val text = try { Briefing.deliver(app) } catch (e: Exception) { "Brifing hazırlanamadı: ${e.message}" }
+            main.post {
+                if (!isFinishing && !isDestroyed) {
+                    AlertDialog.Builder(this).setTitle("Sabah brifingi").setMessage(text + "\n\n(Saate de gönderildi.)")
+                        .setPositiveButton("Tamam", null).show()
+                }
+            }
+        }
+    }
+
+    private fun chooseBudget() {
+        val values = doubleArrayOf(0.0, 0.25, 0.5, 1.0, 2.0, 5.0)
+        val labels = values.map { if (it == 0.0) "Kapalı" else "$" + String.format(Locale.US, "%.2f", it) }.toTypedArray()
+        val cur = values.indexOfFirst { kotlin.math.abs(it - Usage.dailyBudget()) < 0.001 }
+        AlertDialog.Builder(this)
+            .setTitle("Günlük harcama uyarısı")
+            .setSingleChoiceItems(labels, cur) { d, i ->
+                Usage.setDailyBudget(values[i])
+                toastNow(if (values[i] == 0.0) "Günlük uyarı kapatıldı." else "Bugünkü harcama ${labels[i]}'ı geçince bildirim gelecek.")
+                refreshStatus()
+                d.dismiss()
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
+    private fun statBox(row: LinearLayout, label: String): TextView {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(BTN, dp(12).toFloat())
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        box.addView(TextView(this).apply { text = label; textSize = 12f; setTextColor(MUTED) })
+        val value = TextView(this).apply {
+            textSize = 22f
+            setTextColor(TEXT)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        box.addView(value)
+        row.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            if (row.childCount == 0) marginEnd = dp(8)
+        })
+        return value
     }
 
     private fun confirmUndo() {
@@ -514,18 +614,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupRow(label: String, action: () -> Unit) {
+    private fun setupRow(label: String, done: Boolean, action: () -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(10), 0, 0)
         }
         row.addView(TextView(this).apply {
-            text = "○  $label"
+            text = (if (done) "✓  " else "○  ") + label
             textSize = 14f
-            setTextColor(TEXT)
+            setTextColor(if (done) MUTED else TEXT)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(buttonView("Düzelt", ACCENT, Color.WHITE, action).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) })
+        val b = if (done) buttonView("Aç", BTN, MUTED, action) else buttonView("Düzelt", ACCENT, Color.WHITE, action)
+        row.addView(b.apply { setPadding(dp(16), dp(8), dp(16), dp(8)) })
         setupRows.addView(row)
     }
 

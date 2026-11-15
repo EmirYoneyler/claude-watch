@@ -22,6 +22,7 @@ import com.huawei.wearengine.p2p.SendCallback
  *   saat -> telefon:  "HELLO" (uygulama açıldı, geçmişi gönder), "TALK" (Claude'u ara),
  *                     "YES" / "NO" (onay sorusunun cevabı), "W|..." (saatten yazılan mesaj),
  *                     "GALLERY" (son fotoğraflar), "VIEW|id|zoom|cx|cy" (fotoğrafın bir bölgesi)
+ *   telefon -> saat:  ... "K|..." (ana ekrandaki harcama satırı)
  */
 object WatchLink {
 
@@ -154,9 +155,20 @@ object WatchLink {
 
     /** Konuşma mesajını geçmişe ekler; saat bağlıysa gönderir. kind: 'U' kullanıcı, 'C' Claude. */
     fun record(kind: Char, text: String) {
+        // Rüya ve brifing arka plan iş parçacığından çağırıyor: geçmiş listesi yalnızca ana iş parçacığında değişsin
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { record(kind, text) }
+            return
+        }
         history.addLast(kind to text)
         while (history.size > MAX_HISTORY) history.removeFirst()
         send(kind, text)
+    }
+
+    /** Saatin ana ekranındaki harcama satırı: "K|Bugün $0.42 · son $0.03" */
+    fun cost() {
+        val last = Usage.lastEntry()?.let { "  ·  son " + Usage.cents(Usage.Delta.from(it).cost()) } ?: ""
+        send('K', Usage.todayLine() + last)
     }
 
     /** Saatteki durum satırını günceller. */
@@ -254,6 +266,7 @@ object WatchLink {
         }
         main.postDelayed({
             status(if (VoiceSession.active) "Görüşme sürüyor" else "Hazır")
+            cost()
         }, 300L * (items.size + 1))
     }
 }

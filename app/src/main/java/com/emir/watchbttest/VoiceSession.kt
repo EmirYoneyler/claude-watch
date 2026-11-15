@@ -194,6 +194,7 @@ object VoiceSession {
         Memory.summarizeAsync(ArrayList(history), claude)
         updateMemoryAsync(ArrayList(history))
         WatchLink.status("Hazır")
+        WatchLink.cost()
         main.postDelayed({ releaseAudio() }, 300)
         // İstenen şarkı varsa görüşme kapandıktan sonra çal
         main.postDelayed({ music.playPending() }, 900)

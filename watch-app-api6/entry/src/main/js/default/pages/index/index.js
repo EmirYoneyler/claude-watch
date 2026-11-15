@@ -85,6 +85,7 @@ export default {
     data: {
         status: 'Bağlanıyor...',
         linked: false,
+        costLine: '',
         homeHint: 'Telefon bekleniyor',
         rows: [],
         asking: false,
@@ -195,7 +196,7 @@ export default {
                 that.sayHello();
             } else if (!that.linked) {
                 that.status = 'Telefona ulaşılamadı';
-                that.homeHint = 'Telefon yok · dokun, tekrar dene';
+                that.homeHint = 'Telefon yok · dokun';
             }
         }, 5000);
     },
@@ -250,6 +251,8 @@ export default {
             this.showGallery(text);
         } else if (kind === 'S') {
             this.status = text;
+        } else if (kind === 'K') {
+            this.costLine = text;
         }
     },
 
