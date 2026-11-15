@@ -7,6 +7,11 @@
         <text class="home-cost">{{ costLine }}</text>
         <text class="home-hint">{{ homeHint }}</text>
     </div>
+    <div if="{{ panelMode }}" class="screen" onswipe="onPanelSwipe" onclick="openMenu">
+        <text class="panel-title">{{ panelTitle }}</text>
+        <text class="panel-body">{{ panelBody }}</text>
+        <text class="panel-hint">Geri için dokun</text>
+    </div>
     <div if="{{ menuMode }}" class="screen" onswipe="onMenuSwipe">
         <text class="menu-title">{{ greeting }}</text>
         <div class="tiles">

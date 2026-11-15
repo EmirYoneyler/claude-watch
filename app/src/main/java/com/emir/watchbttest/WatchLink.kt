@@ -174,6 +174,14 @@ object WatchLink {
         send('K', Usage.todayLine() + last)
     }
 
+    /** Jarvis panosu: "B|başlık\netiket\tdeğer\n..." (en çok 6 satır; saat kart olarak gösterir). */
+    fun panel(st: com.emir.watchbttest.widgets.Panel.State) = send('B', panelText(st))
+
+    internal fun panelText(st: com.emir.watchbttest.widgets.Panel.State): String =
+        (listOf(st.title.replace('\n', ' ')) + st.lines.take(6).map {
+            it.label.replace(Regex("[\\t\\n]"), " ") + "\t" + it.value.replace(Regex("[\\t\\n]"), " ")
+        }).joinToString("\n")
+
     /** Saatteki durum satırını günceller. */
     fun status(text: String) = send('S', text)
 
@@ -270,6 +278,7 @@ object WatchLink {
         main.postDelayed({
             status(if (VoiceSession.active) "Görüşme sürüyor" else "Hazır")
             cost()
+            try { panel(com.emir.watchbttest.widgets.Panel.state(app)) } catch (e: Exception) { AppLog.log("Pano saate gönderilemedi: ${e.message}") }
         }, 300L * (items.size + 1))
     }
 }

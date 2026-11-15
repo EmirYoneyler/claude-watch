@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         AssistantService.start(this)
         DreamWorker.schedule(this)
         BriefingWorker.schedule(this)
+        com.emir.watchbttest.widgets.Panel.schedule(this)
         if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) Updater.checkAndInstall(this)
     }
 

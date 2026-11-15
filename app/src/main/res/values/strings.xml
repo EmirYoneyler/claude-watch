@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">My Application</string>
+    <string name="panel_widget_name">Jarvis panosu</string>
+    <string name="panel_widget_description">Sesle kurulan canlı pano: geri sayım, takvim, ders, iş durumu.</string>
 </resources>
