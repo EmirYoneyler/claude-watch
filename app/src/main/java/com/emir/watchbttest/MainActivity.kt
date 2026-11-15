@@ -73,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var costLast: TextView
     private lateinit var briefInfo: TextView
     private lateinit var briefToggle: TextView
+    private lateinit var panelInfo: TextView
     private lateinit var ideaList: LinearLayout
     private lateinit var convList: LinearLayout
 
@@ -208,6 +209,28 @@ class MainActivity : AppCompatActivity() {
         actions(use,
             "Tüm görüşmeler" to { startActivity(Intent(this, UsageActivity::class.java)) },
             "Günlük sınır" to { chooseBudget() }
+        )
+
+        // Jarvis panosu (telefon ana ekran widget'ı)
+        val panel = card(root, "📌  Jarvis panosu",
+            "Telefonunun ana ekranında duran canlı pano (saatte değil). İçini sesle ya da yazıyla kurarsın: " +
+                "\"ana ekranıma vize geri sayımını, sıradaki dersimi ve işimin durumunu koy\".", null)
+        panelInfo = info(panel)
+        actions(panel,
+            "Ana ekrana ekle" to {
+                if (com.emir.watchbttest.widgets.Panel.requestPin(applicationContext)) {
+                    toastNow("Açılan pencerede \"Ekle\"ye bas; pano ana ekrana gelir.")
+                } else {
+                    AlertDialog.Builder(this).setTitle("Elle ekleme")
+                        .setMessage("Telefonun ana ekranında boş bir yere uzun bas → Widget'lar → listede \"Claude Watch\" → " +
+                            "\"Jarvis panosu\"nu sürükleyip bırak.\n\nXiaomi'de: ana ekranda iki parmakla sıkıştır ya da uzun bas → Widget'lar.")
+                        .setPositiveButton("Tamam", null).show()
+                }
+            },
+            "Panoyu kur" to {
+                startActivity(Intent(this, ChatActivity::class.java))
+                toastNow("Yaz: \"ana ekranıma sıradaki etkinliğimi ve son işimin durumunu koy\"")
+            }
         )
 
         // Sabah brifingi
@@ -386,6 +409,10 @@ class MainActivity : AppCompatActivity() {
         } ?: "Henüz kayıt yok.") +
             "\nGünlük uyarı sınırı: " + (if (budget <= 0) "kapalı" else Usage.cents(budget)) +
             " · bugün ${today.webSearches}/${Config.WEB_SEARCH_MAX_PER_DAY} internet araması"
+
+        panelInfo.text = if (com.emir.watchbttest.widgets.Panel.isPinned(applicationContext))
+            "● Ana ekranda ekli" else "○ Henüz ana ekrana eklenmedi"
+        panelInfo.setTextColor(if (com.emir.watchbttest.widgets.Panel.isPinned(applicationContext)) OK else WARN)
 
         val briefOn = Briefing.isEnabled(this)
         briefInfo.text = if (briefOn) "Açık · her gün 08:30" else "Kapalı"

@@ -188,6 +188,25 @@ object Panel {
      * Olay anında yenileme (pano kurulunca, bir iş bitince): periyodik iş pil kısıtlarıyla gecikebilir.
      * Peş peşe çağrılar tek işe birleşir.
      */
+    /** Telefonun ana ekranına en az bir Jarvis panosu eklenmiş mi? */
+    fun isPinned(app: Context): Boolean = try {
+        android.appwidget.AppWidgetManager.getInstance(app)
+            .getAppWidgetIds(android.content.ComponentName(app, JarvisPanelReceiver::class.java)).isNotEmpty()
+    } catch (e: Exception) { false }
+
+    /**
+     * Android'in "ana ekrana widget ekle" penceresini açar. Desteklenmiyorsa false döner
+     * (o zaman elle: ana ekranda uzun bas → Widget'lar → Claude Watch → Jarvis panosu).
+     */
+    fun requestPin(app: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return false
+        val mgr = android.appwidget.AppWidgetManager.getInstance(app)
+        if (!mgr.isRequestPinAppWidgetSupported) return false
+        return try {
+            mgr.requestPinAppWidget(android.content.ComponentName(app, JarvisPanelReceiver::class.java), null, null)
+        } catch (e: Exception) { false }
+    }
+
     fun refreshNow(app: Context) {
         try {
             WorkManager.getInstance(app.applicationContext).enqueueUniqueWork(
