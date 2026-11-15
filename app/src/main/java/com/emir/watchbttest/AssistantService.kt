@@ -26,6 +26,7 @@ class AssistantService : Service() {
         }
         VoiceSession.init(this)
         DreamWorker.schedule(this)
+        FeatureReportWorker.schedule(this)
         WatchLink.init(this)
         WatchLink.autoConnect(this)   // izin daha önce verildiyse saate kendiliğinden bağlanır
         com.emir.watchbttest.ideas.IdeaInbox.start(this)
