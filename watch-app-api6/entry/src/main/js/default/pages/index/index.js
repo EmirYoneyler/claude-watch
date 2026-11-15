@@ -26,7 +26,9 @@ var KEY_PAGES = [
     ['a', 'b', 'c', 'ç', 'd', 'e', 'f', 'g', 'ğ', 'h', 'ı', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'ö', 'p', 'r', 's', 'ş', 't'],
     ['u', 'ü', 'v', 'y', 'z', 'q', 'w', 'x', '.', ',', '?', '!', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', "'", '-']
 ];
-var QUICK = ['Özetle', 'Devam et', 'Daha kısa anlat', 'Beni sonra ara', 'Yeni fikir var mı?', 'Teşekkürler'];
+var QUICK = ['Ne kaçırdım?', 'Takvimimde ne var?', 'Özetle', 'Devam et', 'Daha kısa anlat',
+    'Beni sonra ara', 'Yeni fikir var mı?', 'Teşekkürler'];
+var helloTries = 0;
 var MAX_DRAFT = 300;
 var draft = '';
 var keyPage = 0;
@@ -81,7 +83,9 @@ function wrapLines(text, maxChars) {
 
 export default {
     data: {
-        status: 'Baglaniyor...',
+        status: 'Bağlanıyor...',
+        linked: false,
+        homeHint: 'Telefon bekleniyor',
         rows: [],
         asking: false,
         homeMode: true,
@@ -164,10 +168,10 @@ export default {
         client.setPeerFingerPrint(PHONE_FINGERPRINT);
         client.registerReceiver({
             onSuccess: function () {
-                that.status = 'Telefon dinleniyor';
+                that.status = 'Telefon bekleniyor';
             },
             onFailure: function () {
-                that.status = 'Baglanti kurulamadi';
+                that.status = 'Bağlantı kurulamadı';
             },
             onReceiveMessage: function (data) {
                 if (data && data.isFileType) {
@@ -178,7 +182,29 @@ export default {
             }
         });
         // Telefona "açıldım" de; telefon konuşma geçmişini gönderir
+        this.sayHello();
+    },
+
+    // Telefon cevap vermezse (uygulama uykudaysa) HELLO birkaç kez tekrarlanır
+    sayHello() {
+        var that = this;
+        helloTries++;
         this.sendToPhone('HELLO');
+        setTimeout(function () {
+            if (!that.linked && helloTries < 4) {
+                that.sayHello();
+            } else if (!that.linked) {
+                that.status = 'Telefona ulaşılamadı';
+                that.homeHint = 'Telefon yok · dokun, tekrar dene';
+            }
+        }, 5000);
+    },
+
+    markLinked() {
+        if (!this.linked) {
+            this.linked = true;
+            this.homeHint = 'Yukarı kaydır';
+        }
     },
 
     onDestroy() {
@@ -196,6 +222,7 @@ export default {
         }
         var kind = msg.substring(0, sep);
         var text = msg.substring(sep + 1);
+        this.markLinked();
         if (kind === 'H') {
             this.rows = [];
             this.asking = false;
@@ -265,6 +292,9 @@ export default {
         if (m === 'chat') {
             this.scrollToEnd();
         }
+        if (m === 'home') {
+            this.greeting = greetingText();
+        }
     },
 
     showPhoto(data) {
@@ -292,7 +322,7 @@ export default {
         lastPhoto = src;
         this.photoSrc = src;
         this.photoInfo = zoom > 1 ? zoom + 'x' : '';
-        this.status = 'Hazir';
+        this.status = 'Hazır';
         if (!this.photoMode) {
             photoBack = this.galleryMode ? 'gallery' : 'chat';
         }
@@ -369,7 +399,14 @@ export default {
         }
     },
 
-    openMenu() { this.setMode('menu'); },
+    openMenu() {
+        if (!this.linked) {
+            helloTries = 0;
+            this.homeHint = 'Bağlanıyor...';
+            this.sayHello();
+        }
+        this.setMode('menu');
+    },
 
     openChat() { this.setMode('chat'); },
 
@@ -435,6 +472,8 @@ export default {
     q3() { this.sendText(QUICK[3]); },
     q4() { this.sendText(QUICK[4]); },
     q5() { this.sendText(QUICK[5]); },
+    q6() { this.sendText(QUICK[6]); },
+    q7() { this.sendText(QUICK[7]); },
 
     showKeys() {
         var keys = KEY_PAGES[keyPage];
@@ -541,13 +580,13 @@ export default {
 
     sendText(text) {
         // Telefon mesajı sohbete ekler ve "U|..." olarak geri gönderir; balonu o çizer
-        this.status = 'Gonderiliyor...';
+        this.status = 'Gönderiliyor...';
         this.sendToPhone('W|' + text);
         this.setMode('chat');
     },
 
     onTalk() {
-        this.status = 'Claude araniyor...';
+        this.status = 'Claude aranıyor...';
         this.sendToPhone('TALK');
     },
 
@@ -575,11 +614,11 @@ export default {
         client.send(message, {
             onSuccess: function () {},
             onFailure: function () {
-                that.status = 'Telefona ulasilamadi';
+                that.status = 'Telefona ulaşılamadı';
             },
             onSendResult: function (result) {
                 if (result && result.code === 206) {
-                    that.status = 'Telefona ulasilamadi';
+                    that.status = 'Telefona ulaşılamadı';
                 }
             },
             onSendProgress: function () {}

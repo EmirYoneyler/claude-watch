@@ -57,6 +57,9 @@ object Dream {
         dayFile.writeText(kept.toString())
     }
 
+    /** Gece turunu bekleyen görüşme dökümü sayısı (arayüzde gösterilir). */
+    fun pendingCount(): Int = if (!ready) 0 else readArr(dayFile).length()
+
     private fun readArr(f: File): JSONArray = try { if (f.exists()) JSONArray(f.readText()) else JSONArray() } catch (e: Exception) { JSONArray() }
 
     // ---------- Tur ----------
@@ -75,8 +78,32 @@ object Dream {
             "\"celiski\":[{\"idler\":[\"F1\",\"F2\"],\"not\":\"...\"}],\"yarin_sor\":[\"soru\"],\"kullanildi\":[\"F2\"]}\n" +
             "'kullanildi': günün kayıtlarında geçerliliği görülen kayıtların id'leri. Hiçbir şey yoksa boş listeler döndür."
 
-    /** Turu çalıştırır (arka plan iş parçacığında çağır). Hata olursa fırlatır. */
-    fun run(context: Context, claude: ClaudeClient): Result {
+    /**
+     * Turu çalıştırır (arka plan iş parçacığında çağır). Hata olursa fırlatır.
+     * [force]: günün kaydı olmasa da mevcut hafızayı düzenle (tekrarları birleştir, çelişki bul) —
+     * elle başlatılan tur için; yoksa "kayıt yok" deyip hiçbir şey yapmadığı için çalışmıyor sanılıyordu.
+     */
+    fun run(context: Context, claude: ClaudeClient, force: Boolean = false): Result =
+        try {
+            runInner(context, claude, force).also { saveLastRun(it.message, it.changed) }
+        } catch (e: Exception) {
+            saveLastRun("Hata: ${e.message}", false)
+            throw e
+        }
+
+    /** Son turun zamanı ve sonucu (arayüzde gösterilir). */
+    fun lastRun(): Pair<Long, String>? {
+        if (!ready) return null
+        val o = try { JSONObject(prefs.getString("last_run", null) ?: return null) } catch (e: Exception) { return null }
+        return o.optLong("t") to o.optString("msg")
+    }
+
+    private fun saveLastRun(msg: String, changed: Boolean) {
+        if (!ready) return
+        prefs.edit().putString("last_run", JSONObject().put("t", System.currentTimeMillis()).put("msg", msg).put("changed", changed).toString()).apply()
+    }
+
+    private fun runInner(context: Context, claude: ClaudeClient, force: Boolean): Result {
         init(context)
         Memory.init(context)
         Usage.init(context)
@@ -113,7 +140,12 @@ object Dream {
         sb.append("\n== DEVREDİLEN İŞLERİN RAPORLARI ==\n").append(reports.ifBlank { "(yok)" }).append('\n')
 
         if (transcripts == 0 && notif.isBlank() && reports.isBlank()) {
-            return Result("İşlenecek yeni kayıt yok; hafıza değişmedi.", false)
+            if (!force) return Result("İşlenecek yeni kayıt yok; hafıza değişmedi.", false)
+            if (facts.isEmpty() && notes.isEmpty()) {
+                return Result("Hafızada henüz bir şey yok. Claude ile biraz konuşunca rüya görecek malzeme birikir.", false)
+            }
+            sb.append("\n(Bugün yeni kayıt yok: yalnızca mevcut hafızayı düzenle — tekrarları birleştir, " +
+                "eskimiş olanları işaretle, çelişkileri bul.)\n")
         }
 
         Usage.beginDream()

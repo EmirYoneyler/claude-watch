@@ -10,7 +10,10 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
-/** Gece 03:00 civarı, telefon şarjdayken ve boştayken çalışan "rüya" turu. */
+/**
+ * Gece 03:00 civarı çalışan "rüya" turu. Eskiden "şarjda ve cihaz boşta" şartı vardı; Xiaomi'de cihaz
+ * boşta durumu neredeyse hiç oluşmadığı için tur hiç çalışmıyordu. Artık yalnızca internet şartı var.
+ */
 class DreamWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
     override fun doWork(): Result = try {
@@ -31,13 +34,11 @@ class DreamWorker(context: Context, params: WorkerParameters) : Worker(context, 
                 .setInitialDelay(Dream.delayUntilThree(), TimeUnit.MILLISECONDS)
                 .setConstraints(
                     Constraints.Builder()
-                        .setRequiresCharging(true)
-                        .setRequiresDeviceIdle(true)
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build()
                 ).build()
             WorkManager.getInstance(context.applicationContext)
-                .enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, req)
+                .enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
         }
     }
 }

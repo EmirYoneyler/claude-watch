@@ -5,26 +5,44 @@ import android.annotation.SuppressLint
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
-import android.widget.Button
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.emir.watchbttest.ideas.IdeaInbox
 import com.emir.watchbttest.notifications.NotificationStore
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.concurrent.thread
 
 /**
- * Ana ekran: kurulum adımları, ses ayarları ve günlük.
+ * Ana ekran: koyu, kart tabanlı arayüz (saatteki turuncu vurgu rengiyle aynı).
  * Asıl iş arka planda (AssistantService, VoiceSession, FakeCallService) yapılır.
+ *
+ * Elle başlatılan işlerin sonucu artık gizli günlükte kaybolmuyor: altta beliren bir şeritte
+ * son olay birkaç saniye görünür; rüya gibi uzun işler sonuç penceresi açar.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -33,19 +51,45 @@ class MainActivity : AppCompatActivity() {
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri -> if (uri != null) PhotoToWatch.send(this, uri) }
 
+    private val main = Handler(Looper.getMainLooper())
+    private val trTR = Locale("tr", "TR")
+
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
-    private lateinit var statusView: TextView
-    private lateinit var ideaView: TextView
+    private lateinit var toast: TextView
+    private lateinit var greetView: TextView
+    private lateinit var chipWatch: TextView
+    private lateinit var chipCall: TextView
+    private lateinit var setupCard: LinearLayout
+    private lateinit var setupRows: LinearLayout
+    private lateinit var watchInfo: TextView
+    private lateinit var memoryInfo: TextView
+    private lateinit var dreamInfo: TextView
+    private lateinit var dreamButton: TextView
+    private lateinit var ideaInfo: TextView
+    private lateinit var notifInfo: TextView
+
+    private var dreaming = false
+    private val hideToast = Runnable { toast.animate().alpha(0f).setDuration(250).withEndAction { toast.visibility = View.GONE } }
+    private val periodic = object : Runnable {
+        override fun run() {
+            refreshStatus()
+            main.postDelayed(this, 5_000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(androidx.appcompat.R.style.Theme_AppCompat_DayNight)
+        setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)
         super.onCreate(savedInstanceState)
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
 
         Notifier.createChannels(this)
         VoiceSession.init(this)
         WatchLink.init(this)
         IdeaInbox.init(this)
+        Memory.init(this)
+        NotificationStore.init(this)
 
         setContentView(buildUi())
         requestRuntimePermissions()
@@ -67,169 +111,446 @@ class MainActivity : AppCompatActivity() {
         AppLog.listener = { line ->
             logView.append("\n$line")
             logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+            showToast(line.substringAfter("  "))
+            refreshStatus()
         }
+        main.postDelayed(periodic, 5_000)
     }
 
     override fun onPause() {
         AppLog.listener = null
+        main.removeCallbacks(periodic)
         super.onPause()
     }
 
     // ---------- Arayüz ----------
 
     private fun buildUi(): View {
-        val pad = dp(16)
+        val frame = FrameLayout(this).apply { setBackgroundColor(BG) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
+            setPadding(dp(18), dp(28), dp(18), dp(96))
         }
 
-        root.addView(TextView(this).apply {
+        // Başlık
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(this).apply {
+            text = "✦"
+            textSize = 30f
+            setTextColor(ACCENT)
+            setPadding(0, 0, dp(10), 0)
+        })
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(TextView(this).apply {
             text = "Claude Watch"
             textSize = 24f
-            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(TEXT)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         })
-        statusView = TextView(this).apply { textSize = 14f; setPadding(0, dp(4), 0, dp(8)) }
-        root.addView(statusView)
-
-        section(root, "Kullan")
-        button(root, "🤖 Claude'u ara") { CallControl.startClaudeCall(this) }
-        button(root, "💬 Claude'a yaz (sessiz mod)") { startActivity(Intent(this, ChatActivity::class.java)) }
-
-        section(root, "Kurulum (bir kez)")
-        button(root, "1. Arama hesabını kaydet ve aç") {
-            CallControl.registerAccount(this)
-            CallControl.openAccountSettings(this)
-        }
-        button(root, "2. Saatten aramayı etkinleştir") { requestRedirectRole() }
-        button(root, "3. Pil kısıtlamasını kaldır") { requestNoBatteryLimits() }
-        button(root, "4. Arka planda uygulama açma izni") { openOverlaySettings() }
-        button(root, "5. Saati bağla (ClaudeWatch uygulaması)") { WatchLink.connect(this) }
-        button(root, "📷 Saate foto gönder") { pickPhoto.launch("image/*") }
-
-        section(root, "Fikir Avcısı")
-        ideaView = TextView(this).apply { textSize = 14f; setPadding(0, 0, 0, dp(4)) }
-        root.addView(ideaView)
-        button(root, "📋 Fikirler ve taramalar") { startActivity(Intent(this, IdeasActivity::class.java)) }
-        button(root, "📊 Kullanım") { startActivity(Intent(this, UsageActivity::class.java)) }
-        button(root, "🧠 Hafıza notları") { startActivity(Intent(this, MemoryActivity::class.java)) }
-        button(root, "💡 Fikir kutusunu şimdi kontrol et") {
-            IdeaInbox.checkNow(this)
-            AppLog.log("Fikir kutusu kontrol ediliyor...")
-        }
-        button(root, "📞 Son fikri anlatsın (test araması)") {
-            val last = IdeaInbox.ideas().lastOrNull()
-            if (last == null) AppLog.log("Henüz fikir yok. Önce kutuyu kontrol et.")
-            else IdeaInbox.callAbout(last, test = true)
-        }
-
-        section(root, "Gece hafıza turu (rüya)")
-        button(root, "🌙 Şimdi rüya gör (elle dene)") {
-            AppLog.log("Rüya başlıyor...")
-            kotlin.concurrent.thread(name = "dream-manual") {
-                try {
-                    AppLog.log("Rüya: " + Dream.run(applicationContext, VoiceSession.client(applicationContext)).message)
-                } catch (e: Exception) {
-                    AppLog.log("Rüya başarısız: ${e.message}")
-                }
-            }
-        }
-        button(root, "↩️ Son rüya değişikliklerini geri al") { AppLog.log("Geri alınan işlem: ${Dream.undoLast()}") }
-
-        section(root, "Bildirimler (ne kaçırdım?)")
-        button(root, "🔔 Bildirim erişimini aç") { openNotificationAccess() }
-        button(root, "📋 Hangi uygulamalar okunsun?") { chooseNotificationApps() }
-
-        section(root, "Güncelleme")
-        button(root, "⬆️ Güncellemeleri kontrol et (sürüm ${BuildConfig.VERSION_CODE})") { Updater.checkAndInstall(this) }
-        button(root, "⌚ Saat uygulamasını indir (haps klasörüne)") { WatchAppDownloader.download(this) }
-
-        section(root, "Ses")
-        button(root, "🔇 Telefonun sesi gitti mi? Düzelt") { VoiceSession.fixStuckAudio(this) }
-        button(root, "🔊 Sesi değiştir") { VoiceSession.nextVoice() }
-        button(root, "⏩ Konuşma hızını değiştir") { VoiceSession.nextRate() }
-
-        // Günlük normalde gizli; bir sorun olunca açıp bakmak için
-        val logBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-        }
-        lateinit var toggle: Button
-        toggle = Button(this).apply {
-            text = "Sorun giderme günlüğünü göster"
-            isAllCaps = false
-            setOnClickListener {
-                val show = logBox.visibility != View.VISIBLE
-                logBox.visibility = if (show) View.VISIBLE else View.GONE
-                toggle.text = if (show) "Günlüğü gizle" else "Sorun giderme günlüğünü göster"
-                if (show) logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
-            }
-        }
-        root.addView(toggle)
-        root.addView(logBox)
-        button(logBox, "Günlüğü temizle") {
-            AppLog.clear()
-            logView.text = ""
-        }
-        logView = TextView(this).apply {
+        greetView = TextView(this).apply { textSize = 14f; setTextColor(MUTED) }
+        titles.addView(greetView)
+        head.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(TextView(this).apply {
+            text = "v${BuildConfig.VERSION_CODE}"
             textSize = 12f
+            setTextColor(MUTED)
+            background = round(CARD, dp(10).toFloat())
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        })
+        root.addView(head)
+
+        // Durum çipleri
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(16), 0, dp(4)) }
+        chipWatch = chip()
+        chipCall = chip()
+        chips.addView(chipWatch, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        chips.addView(chipCall, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(chips)
+
+        // Eksik kurulum adımları (hepsi tamamsa gizlenir)
+        setupCard = card(root, "Kurulumu tamamla", "Eksik adımlar; her birine bir kez dokunman yeter.")
+        setupCard.background = round(CARD, dp(18).toFloat(), ACCENT)
+        setupRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        setupCard.addView(setupRows)
+
+        // Ana işlemler
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, 0) }
+        val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val r2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        tile(r1, "📞", "Claude'u ara", "Sesli konuş", true) {
+            if (!CallControl.startClaudeCall(this)) toastNow("Arama başlatılamadı: kurulum adımlarına bak.")
+        }
+        tile(r1, "💬", "Yaz", "Sessiz mod", false) { startActivity(Intent(this, ChatActivity::class.java)) }
+        tile(r2, "🖼", "Saate foto", "Galeriden seç", false) { pickPhoto.launch("image/*") }
+        tile(r2, "💡", "Fikirler", "Taramalar", false) { startActivity(Intent(this, IdeasActivity::class.java)) }
+        grid.addView(r1)
+        grid.addView(r2)
+        root.addView(grid)
+
+        // Saat
+        val watch = card(root, "⌚  Saat", null)
+        watchInfo = info(watch)
+        actions(watch,
+            "Yeniden bağlan" to { WatchLink.connect(this) },
+            "Saat uygulamasını indir" to { WatchAppDownloader.download(this) }
+        )
+
+        // Hafıza ve rüya
+        val mem = card(root, "🌙  Hafıza ve rüya",
+            "Her gece 03:00 civarı Claude günün konuşmalarını okuyup hafızayı düzenler: yeni bilgileri ekler, eskiyenleri siler, çelişkileri işaretler.")
+        memoryInfo = info(mem)
+        dreamInfo = info(mem)
+        dreamButton = primaryButton(mem, "Şimdi rüya gör") { dreamNow() }
+        actions(mem,
+            "Hafıza notları" to { startActivity(Intent(this, MemoryActivity::class.java)) },
+            "Son rüyayı geri al" to { confirmUndo() }
+        )
+
+        // Fikir avcısı
+        val idea = card(root, "💡  Fikir Avcısı", null)
+        ideaInfo = info(idea)
+        actions(idea,
+            "Şimdi kontrol et" to { IdeaInbox.checkNow(this); toastNow("Fikir kutusu kontrol ediliyor…") },
+            "Son fikri anlat" to {
+                val last = IdeaInbox.ideas().lastOrNull()
+                if (last == null) toastNow("Henüz fikir yok. Önce kutuyu kontrol et.")
+                else IdeaInbox.callAbout(last, test = true)
+            }
+        )
+        actions(idea, "Kullanım ve maliyet" to { startActivity(Intent(this, UsageActivity::class.java)) })
+
+        // Bildirimler
+        val notif = card(root, "🔔  Bildirimler", "\"Ne kaçırdım?\" diye sorduğunda okunur. Kayıtlar yalnızca telefonda kalır, doğrulama kodları saklanmaz.")
+        notifInfo = info(notif)
+        actions(notif,
+            "Bildirim erişimi" to { openNotificationAccess() },
+            "Uygulamaları seç" to { chooseNotificationApps() }
+        )
+
+        // Ses
+        val voice = card(root, "🔊  Ses", null)
+        actions(voice,
+            "Sesi değiştir" to { VoiceSession.nextVoice() },
+            "Konuşma hızı" to { VoiceSession.nextRate() }
+        )
+        actions(voice, "Telefonun sesi gitti mi? Düzelt" to { VoiceSession.fixStuckAudio(this); toastNow("Ses ayarları sıfırlandı.") })
+
+        // Güncelleme
+        val upd = card(root, "⬆️  Güncelleme", "Telefon uygulaması: sürüm ${BuildConfig.VERSION_CODE}")
+        actions(upd, "Güncellemeleri kontrol et" to { Updater.checkAndInstall(this) })
+
+        // Günlük (sorun giderme)
+        val logCard = card(root, "🛠  Sorun giderme", null)
+        val logBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        lateinit var toggle: TextView
+        toggle = ghostButton(logCard, "Günlüğü göster") {
+            val show = logBox.visibility != View.VISIBLE
+            logBox.visibility = if (show) View.VISIBLE else View.GONE
+            toggle.text = if (show) "Günlüğü gizle" else "Günlüğü göster"
+            if (show) logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+        logCard.addView(logBox)
+        logView = TextView(this).apply {
+            textSize = 11f
             typeface = Typeface.MONOSPACE
+            setTextColor(MUTED)
             setTextIsSelectable(true)
         }
         logScroll = ScrollView(this).apply {
             addView(logView)
+            background = round(BG, dp(10).toFloat())
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             // Sayfanın kendisi de kaydırıldığı için, günlüğe dokununca kaydırmayı günlüğe bırak
             setOnTouchListener { v, _ ->
                 v.parent.requestDisallowInterceptTouchEvent(true)
                 false
             }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(320))
         }
-        logBox.addView(logScroll)
+        logBox.addView(logScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)).apply { topMargin = dp(8) })
+        ghostButton(logBox, "Günlüğü temizle") {
+            AppLog.clear()
+            logView.text = ""
+        }
 
-        return ScrollView(this).apply { addView(root) }
-    }
+        frame.addView(ScrollView(this).apply { addView(root); isVerticalScrollBarEnabled = false })
 
-    private fun section(parent: LinearLayout, title: String) {
-        parent.addView(TextView(this).apply {
-            text = title
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(16), 0, dp(4))
+        // Alt şerit: son olay birkaç saniye görünür
+        toast = TextView(this).apply {
+            textSize = 14f
+            setTextColor(TEXT)
+            background = round(0xFF2B2A28.toInt(), dp(14).toFloat(), 0xFF3A3936.toInt())
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            maxLines = 4
+            ellipsize = TextUtils.TruncateAt.END
+            visibility = View.GONE
+            elevation = dp(6).toFloat()
+            setOnClickListener { main.removeCallbacks(hideToast); hideToast.run() }
+        }
+        frame.addView(toast, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+            setMargins(dp(14), 0, dp(14), dp(20))
         })
+        return frame
     }
 
-    private fun button(parent: LinearLayout, text: String, onClick: () -> Unit) {
-        parent.addView(Button(this).apply {
-            this.text = text
-            isAllCaps = false
-            setOnClickListener {
-                onClick()
-                refreshStatus()
-            }
-        })
-    }
+    // ---------- Durum ----------
 
     private fun refreshStatus() {
-        val account = when (CallControl.isAccountEnabled(this)) {
-            true -> "açık"
-            false -> "KAPALI (1. adım)"
-            null -> "bilinmiyor"
+        greetView.text = greeting()
+
+        val watchOn = WatchLink.isConnected
+        chipWatch.text = if (watchOn) "●  Saat bağlı" else "●  Saat bağlı değil"
+        chipWatch.setTextColor(if (watchOn) OK else WARN)
+
+        val account = CallControl.isAccountEnabled(this)
+        val redirect = hasRedirectRole()
+        val callReady = account != false && redirect
+        chipCall.text = if (callReady) "●  Arama hazır" else "●  Arama kurulumu eksik"
+        chipCall.setTextColor(if (callReady) OK else WARN)
+
+        // Eksik adımlar
+        setupRows.removeAllViews()
+        val missing = ArrayList<Pair<String, () -> Unit>>()
+        if (account == false) missing += "Arama hesabını kaydet ve aç" to {
+            CallControl.registerAccount(this)
+            CallControl.openAccountSettings(this)
         }
-        val redirect = if (hasRedirectRole()) "açık" else "KAPALI (2. adım)"
-        val battery = if (isIgnoringBatteryLimits()) "kısıtlama yok" else "KISITLI (3. adım)"
-        val watch = if (WatchLink.isConnected) "bağlı" else "bağlı değil"
-        statusView.text = "Arama hesabı: $account\nSaatten arama: $redirect\nPil: $battery\nSaat uygulaması: $watch"
+        if (!redirect) missing += "Saatten aramayı etkinleştir" to { requestRedirectRole() }
+        if (!isIgnoringBatteryLimits()) missing += "Pil kısıtlamasını kaldır" to { requestNoBatteryLimits() }
+        if (!Settings.canDrawOverlays(this)) missing += "Arka planda açılma izni" to { openOverlaySettings() }
+        if (!watchOn) missing += "Saati bağla (saatte ClaudeWatch açık olsun)" to { WatchLink.connect(this) }
+        missing.forEach { (label, action) -> setupRow(label, action) }
+        setupCard.visibility = if (missing.isEmpty()) View.GONE else View.VISIBLE
+
+        watchInfo.text = if (watchOn) "Bağlı. Saatte yazma, hızlı cevaplar ve fotoğraf galerisi kullanılabilir."
+        else "Saat bağlı değil. Saatte ClaudeWatch uygulamasını aç; telefon kendiliğinden bağlanmayı dener."
+
+        val facts = Memory.factEntries().size
+        val notes = Memory.noteList().size
+        val pending = Dream.pendingCount()
+        memoryInfo.text = "$facts kalıcı bilgi · $notes görüşme notu · $pending döküm gece turunu bekliyor"
+        dreamInfo.text = when {
+            dreaming -> "Rüya görülüyor… (yarım dakika kadar sürebilir)"
+            else -> Dream.lastRun()?.let { (t, msg) -> "Son rüya ${ago(t)}: $msg" } ?: "Henüz rüya görülmedi."
+        }
+        dreamButton.isEnabled = !dreaming
+        dreamButton.alpha = if (dreaming) 0.5f else 1f
+        dreamButton.text = if (dreaming) "Rüya görülüyor…" else "Şimdi rüya gör"
+
         val ideas = IdeaInbox.ideas()
         val last = ideas.lastOrNull()
-        val checked = IdeaInbox.lastCheck.takeIf { it > 0 }
-            ?.let { java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(it)) } ?: "henüz yok"
-        ideaView.text = "Repo: ${Config.SCOUT_REPO}" +
-            (if (BuildConfig.GITHUB_TOKEN.isBlank()) " (GITHUB_TOKEN EKSİK)" else "") +
-            "\nSon kontrol: $checked · bugünkü arama: ${IdeaInbox.callsToday()}/${Config.IDEA_MAX_CALLS_PER_DAY}" +
-            "\nToplam fikir: ${ideas.size}" +
+        val checked = IdeaInbox.lastCheck.takeIf { it > 0 }?.let { ago(it) } ?: "henüz yok"
+        ideaInfo.text = "Repo: ${Config.SCOUT_REPO}" +
+            (if (BuildConfig.GITHUB_TOKEN.isBlank()) "  (GITHUB_TOKEN EKSİK)" else "") +
+            "\nSon kontrol: $checked · bugün ${IdeaInbox.callsToday()}/${Config.IDEA_MAX_CALLS_PER_DAY} arama · ${ideas.size} fikir" +
             (last?.let { "\nSon: ${it.optString("repo").substringAfter('/')} – ${it.optString("title")}" } ?: "")
+
+        val allowed = NotificationStore.allowedPackages()
+        notifInfo.text = if (allowed.isEmpty()) "Okunacak uygulama seçilmedi."
+        else "Okunan: " + allowed.joinToString { NotificationStore.KNOWN_APPS[it] ?: it }
     }
+
+    private fun greeting(): String {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val g = when (h) {
+            in 5..11 -> "Günaydın"
+            in 12..17 -> "Merhaba"
+            in 18..22 -> "İyi akşamlar"
+            else -> "İyi geceler"
+        }
+        return "$g Emir · ${SimpleDateFormat("d MMMM EEEE", trTR).format(Date())}"
+    }
+
+    private fun ago(t: Long): String {
+        val m = (System.currentTimeMillis() - t) / 60_000
+        return when {
+            m < 1 -> "az önce"
+            m < 60 -> "$m dk önce"
+            m < 24 * 60 -> "${m / 60} sa önce"
+            else -> SimpleDateFormat("d MMM HH:mm", trTR).format(Date(t))
+        }
+    }
+
+    // ---------- Rüya ----------
+
+    private fun dreamNow() {
+        if (dreaming) return
+        dreaming = true
+        refreshStatus()
+        val app = applicationContext
+        thread(name = "dream-manual") {
+            val (title, msg) = try {
+                val r = Dream.run(app, VoiceSession.client(app), force = true)
+                (if (r.changed) "Rüya tamam" else "Rüya bitti") to r.message
+            } catch (e: Exception) {
+                "Rüya görülemedi" to "Claude'a ulaşılamadı ya da cevap okunamadı.\n\n${e.message ?: e.javaClass.simpleName}"
+            }
+            AppLog.log("Rüya: $msg")
+            main.post {
+                dreaming = false
+                refreshStatus()
+                if (!isFinishing && !isDestroyed) {
+                    AlertDialog.Builder(this).setTitle(title).setMessage(msg)
+                        .setPositiveButton("Tamam", null)
+                        .setNeutralButton("Notları aç") { _, _ -> startActivity(Intent(this, MemoryActivity::class.java)) }
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun confirmUndo() {
+        AlertDialog.Builder(this)
+            .setTitle("Son rüyayı geri al?")
+            .setMessage("Son gece turunun eklediği, değiştirdiği ve sildiği bilgiler eski haline döner.")
+            .setPositiveButton("Geri al") { _, _ ->
+                val n = Dream.undoLast()
+                toastNow(if (n == 0) "Geri alınacak rüya değişikliği yok." else "$n değişiklik geri alındı.")
+                refreshStatus()
+            }
+            .setNegativeButton("Vazgeç", null)
+            .show()
+    }
+
+    // ---------- Bileşenler ----------
+
+    private fun card(parent: LinearLayout, title: String, subtitle: String?): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = round(CARD, dp(18).toFloat())
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        c.addView(TextView(this).apply {
+            text = title
+            textSize = 16f
+            setTextColor(TEXT)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        })
+        if (subtitle != null) c.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 13f
+            setTextColor(MUTED)
+            setPadding(0, dp(4), 0, 0)
+            setLineSpacing(0f, 1.15f)
+        })
+        parent.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        return c
+    }
+
+    private fun info(parent: LinearLayout): TextView = TextView(this).apply {
+        textSize = 13f
+        setTextColor(SOFT)
+        setPadding(0, dp(8), 0, 0)
+        setLineSpacing(0f, 1.15f)
+        parent.addView(this)
+    }
+
+    private fun chip(): TextView = TextView(this).apply {
+        textSize = 13f
+        background = round(CARD, dp(14).toFloat())
+        setPadding(dp(12), dp(9), dp(12), dp(9))
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    private fun tile(row: LinearLayout, icon: String, title: String, sub: String, primary: Boolean, onClick: () -> Unit) {
+        val t = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pressable(if (primary) ACCENT else CARD, dp(18).toFloat())
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            isClickable = true
+            setOnClickListener { onClick(); refreshStatus() }
+        }
+        t.addView(TextView(this).apply { text = icon; textSize = 24f })
+        t.addView(TextView(this).apply {
+            text = title
+            textSize = 16f
+            setTextColor(if (primary) Color.WHITE else TEXT)
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setPadding(0, dp(10), 0, 0)
+        })
+        t.addView(TextView(this).apply {
+            text = sub
+            textSize = 12f
+            setTextColor(if (primary) 0xFFFFE6DA.toInt() else MUTED)
+        })
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        if (row.childCount == 0) lp.marginEnd = dp(10)
+        row.addView(t, lp)
+    }
+
+    private fun actions(parent: LinearLayout, vararg items: Pair<String, () -> Unit>) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        items.forEachIndexed { i, (label, action) ->
+            val b = buttonView(label, BTN, TEXT, action)
+            row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (i < items.size - 1) marginEnd = dp(8)
+            })
+        }
+        parent.addView(row)
+    }
+
+    private fun primaryButton(parent: LinearLayout, label: String, action: () -> Unit): TextView =
+        buttonView(label, ACCENT, Color.WHITE, action).also {
+            parent.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        }
+
+    private fun ghostButton(parent: LinearLayout, label: String, action: () -> Unit): TextView =
+        buttonView(label, BTN, TEXT, action).also {
+            parent.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+        }
+
+    private fun buttonView(label: String, bg: Int, fg: Int, action: () -> Unit) = TextView(this).apply {
+        text = label
+        textSize = 14f
+        setTextColor(fg)
+        gravity = Gravity.CENTER
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        background = pressable(bg, dp(12).toFloat())
+        setPadding(dp(10), dp(12), dp(10), dp(12))
+        isClickable = true
+        setOnClickListener {
+            action()
+            refreshStatus()
+        }
+    }
+
+    private fun setupRow(label: String, action: () -> Unit) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        row.addView(TextView(this).apply {
+            text = "○  $label"
+            textSize = 14f
+            setTextColor(TEXT)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(buttonView("Düzelt", ACCENT, Color.WHITE, action).apply { setPadding(dp(16), dp(8), dp(16), dp(8)) })
+        setupRows.addView(row)
+    }
+
+    private fun round(color: Int, radius: Float, stroke: Int? = null) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius
+        if (stroke != null) setStroke(dp(1), stroke)
+    }
+
+    private fun pressable(color: Int, radius: Float) =
+        RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), round(color, radius), round(Color.WHITE, radius))
+
+    private fun showToast(text: String) {
+        if (text.isBlank()) return
+        toast.text = text
+        if (toast.visibility != View.VISIBLE) {
+            toast.alpha = 0f
+            toast.visibility = View.VISIBLE
+        }
+        toast.animate().alpha(1f).setDuration(150).start()
+        main.removeCallbacks(hideToast)
+        main.postDelayed(hideToast, 6_000)
+    }
+
+    private fun toastNow(text: String) = showToast(text)
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -283,16 +604,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun chooseNotificationApps() {
-        NotificationStore.init(this)
         val pkgs = NotificationStore.KNOWN_APPS.keys.toList()
         val checked = pkgs.map { it in NotificationStore.allowedPackages() }.toBooleanArray()
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        AlertDialog.Builder(this)
             .setTitle("Okunacak uygulamalar")
             .setMultiChoiceItems(pkgs.map { NotificationStore.KNOWN_APPS[it] }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
             .setPositiveButton("Kaydet") { _, _ ->
                 val sel = pkgs.filterIndexed { i, _ -> checked[i] }.toSet()
                 NotificationStore.setAllowed(sel)
                 AppLog.log("Bildirim izin listesi: " + sel.joinToString { NotificationStore.KNOWN_APPS[it] ?: it }.ifEmpty { "boş" })
+                refreshStatus()
             }
             .setNegativeButton("Vazgeç", null)
             .show()
@@ -335,5 +656,15 @@ class MainActivity : AppCompatActivity() {
         private const val REQ_PERMS = 1
         private const val REQ_REDIRECT = 42
         const val EXTRA_UPDATE = "update"
+
+        private const val BG = 0xFF141413.toInt()
+        private const val CARD = 0xFF1F1E1D.toInt()
+        private const val BTN = 0xFF2B2A28.toInt()
+        private const val ACCENT = 0xFFD97757.toInt()
+        private const val TEXT = 0xFFF5F4EF.toInt()
+        private const val SOFT = 0xFFCFCCC4.toInt()
+        private const val MUTED = 0xFF9C9890.toInt()
+        private const val OK = 0xFF7FC48A.toInt()
+        private const val WARN = 0xFFE8A15A.toInt()
     }
 }

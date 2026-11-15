@@ -4,7 +4,7 @@
         <text class="home-from">Claude</text>
         <text class="home-hello">{{ greeting }}</text>
         <text class="home-sub">{{ homeSub }}</text>
-        <text class="home-hint">Yukarı kaydır</text>
+        <text class="home-hint">{{ homeHint }}</text>
     </div>
     <div if="{{ menuMode }}" class="screen" onswipe="onMenuSwipe">
         <text class="menu-title">{{ greeting }}</text>
@@ -93,22 +93,28 @@
         <text class="status">Hazır cümle seç</text>
         <list class="quick">
             <list-item class="qitem">
-                <text class="qtext" onclick="q0">Özetle</text>
+                <text class="qtext" onclick="q0">Ne kaçırdım?</text>
             </list-item>
             <list-item class="qitem">
-                <text class="qtext" onclick="q1">Devam et</text>
+                <text class="qtext" onclick="q1">Takvimimde ne var?</text>
             </list-item>
             <list-item class="qitem">
-                <text class="qtext" onclick="q2">Daha kısa anlat</text>
+                <text class="qtext" onclick="q2">Özetle</text>
             </list-item>
             <list-item class="qitem">
-                <text class="qtext" onclick="q3">Beni sonra ara</text>
+                <text class="qtext" onclick="q3">Devam et</text>
             </list-item>
             <list-item class="qitem">
-                <text class="qtext" onclick="q4">Yeni fikir var mı?</text>
+                <text class="qtext" onclick="q4">Daha kısa anlat</text>
             </list-item>
             <list-item class="qitem">
-                <text class="qtext" onclick="q5">Teşekkürler</text>
+                <text class="qtext" onclick="q5">Beni sonra ara</text>
+            </list-item>
+            <list-item class="qitem">
+                <text class="qtext" onclick="q6">Yeni fikir var mı?</text>
+            </list-item>
+            <list-item class="qitem">
+                <text class="qtext" onclick="q7">Teşekkürler</text>
             </list-item>
             <list-item class="qitem">
                 <text class="qtext qkeys" onclick="openKeys">Klavye</text>
