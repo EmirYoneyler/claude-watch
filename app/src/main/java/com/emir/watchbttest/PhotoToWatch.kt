@@ -24,9 +24,10 @@ import kotlin.math.max
  */
 object PhotoToWatch {
 
-    // Saatin belleği küçük: 466x466 tam ekran resmi açamıyor olabilir; 320x320 PNG gönderiyoruz
-    // (eski saat uygulamalarında en güvenli biçim PNG).
-    private const val SIZE = 160
+    // Saat (lite wearable) PNG/JPEG dosyasını çizemiyor; kendi ham resim biçimini (.bin) istiyor:
+    //   u32 LE 256 (ARGB8888) | u32 LE genişlik + (yükseklik << 16) | piksel başına B,G,R,A
+    // (ace-loader lite-image2bin.js ile aynı). 240x240 ≈ 230 KB.
+    private const val SIZE = 240
 
     fun send(context: Context, uri: Uri) {
         val app = context.applicationContext
@@ -94,10 +95,28 @@ object PhotoToWatch {
         val dir = File(context.cacheDir, "watch-photos").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         // Her seferinde yeni ad: saat aynı adlı eski dosyayı gösterip durmasın
-        val file = File(dir, "photo_${System.currentTimeMillis() / 1000}.png")
-        file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val file = File(dir, "photo_${System.currentTimeMillis() / 1000}.bin")
+        file.writeBytes(toLiteBin(out))
         out.recycle()
         return file
+    }
+
+    /** Bitmap -> saatin ham resim biçimi (8 B başlık + BGRA). */
+    private fun toLiteBin(bmp: Bitmap): ByteArray {
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val buf = java.nio.ByteBuffer.allocate(8 + px.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(256)
+        buf.putInt(w + (h shl 16))
+        for (c in px) {           // Android: 0xAARRGGBB
+            buf.put((c and 0xff).toByte())            // B
+            buf.put(((c shr 8) and 0xff).toByte())    // G
+            buf.put(((c shr 16) and 0xff).toByte())   // R
+            buf.put(((c ushr 24) and 0xff).toByte())  // A
+        }
+        return buf.array()
     }
 
     private fun toast(context: Context, text: String) {
