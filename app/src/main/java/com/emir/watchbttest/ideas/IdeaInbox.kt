@@ -137,6 +137,9 @@ object IdeaInbox {
         } catch (e: Exception) {
             AppLog.log("Fikir kutusu okunamadı: ${e.message}")
         }
+        // Aynı turda staj ilanı kutusu da okunur (kendi hatasını yutar)
+        StajInbox.init(app)
+        StajInbox.safeCheck(manual)
     }
 
     private fun check(manual: Boolean) {
