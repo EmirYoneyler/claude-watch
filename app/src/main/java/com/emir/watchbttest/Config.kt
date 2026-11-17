@@ -34,6 +34,11 @@ object Config {
     /** Fikirlerin yazıldığı GitHub reposu (GitHub Actions burada çalışır). */
     const val SCOUT_REPO = "EmirYoneyler/idea-scout"
 
+    // ---- Staj Radarı (Youthall verisi; LinkedIn kazınmaz) ----
+    /** Staj Radarı'nın günlük en iyi ilanları yazdığı repo ve dosya. */
+    const val STAJ_REPO = "EmirYoneyler/staj-radari"
+    const val STAJ_FILE = "inbox/internships.json"
+
     /** Uygulamanın derlenmiş sürümlerinin yayınlandığı repo (bilgisayarsız güncelleme). */
     const val UPDATE_REPO = "EmirYoneyler/claude-watch"
     /** Fikir kutusu kaç dakikada bir kontrol edilsin. */

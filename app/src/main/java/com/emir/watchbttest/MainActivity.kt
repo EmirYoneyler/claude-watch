@@ -204,7 +204,11 @@ class MainActivity : AppCompatActivity() {
         grid.addView(r1)
         grid.addView(r2)
         grid.addView(r3)
+        val r5 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        tile(r5, "🎯", "Staj ilanları", "Youthall · LinkedIn uyarısı", false) { startActivity(Intent(this, InternshipsActivity::class.java)) }
+        r5.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
         grid.addView(r4)
+        grid.addView(r5)
         root.addView(grid)
 
         // Kullanım ve maliyet

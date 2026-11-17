@@ -63,6 +63,7 @@ class SkillsActivity : Page() {
         ),
         "Fikirler ve kod işleri" to listOf(
             Skill("get_ideas", "Fikirleri oku", "Yeni fikir var mı?"),
+            Skill("list_internships", "Staj ilanları", "Yeni staj ilanı var mı?", "Staj Radarı'nın Youthall ilanları; ana ekran → Staj ilanları. LinkedIn için orada Job Alerts adımları var."),
             Skill("idea_feedback", "Fikre geri bildirim", "Bu fikri beğenmedim, benzerlerini getirme"),
             Skill("save_idea", "Kendi fikrini kaydet", "Şu fikrimi kaydet: …"),
             Skill("create_github_issue", "Görev aç", "Bu fikir için görev aç"),
@@ -344,6 +345,55 @@ class SavedActivity : Page() {
             if (url != null) btns += "Linki aç" to { openUrl(url) }
             btns += "Claude'a sor" to { startActivity(ChatActivity.intent(this, "Kaydettiğim şu not hakkında: ${path.substringAfterLast('/')} — ")) }
             btns += "Sil" to { confirm("Not silinsin mi?", path.substringAfterLast('/'), "Sil") { files.deleteFile(path); rerender() } }
+            actions(c, *btns.toTypedArray())
+        }
+    }
+}
+
+/** Staj ilanları: Staj Radarı'nın (Youthall) ilanları + LinkedIn'in kendi Job Alerts uyarısını kurma adımları. */
+class InternshipsActivity : Page() {
+
+    override val pageTitle = "Staj ilanları"
+
+    override fun onReady() {
+        com.emir.watchbttest.ideas.StajInbox.init(this)
+    }
+
+    override fun render() {
+        val list = com.emir.watchbttest.ideas.StajInbox.jobs().reversed()
+        val last = com.emir.watchbttest.ideas.StajInbox.lastCheck
+        setSubtitle("${list.size} ilan" + if (last > 0) " · son kontrol ${android.text.format.DateUtils.getRelativeTimeSpanString(last)}" else "")
+
+        val top = card()
+        top.heading("Nereden geliyor")
+        top.body("İlanları Staj Radarı (Youthall) bulur; yeni ilan çıkınca bildirim gelir. LinkedIn'den ilan çekilmez: " +
+            "LinkedIn kazımayı yasaklıyor. Onun yerine kendi uyarını kurarsın (aşağıdaki adımlar).")
+        actions(top,
+            "Şimdi kontrol et" to {
+                toast("Kontrol ediliyor…")
+                thread { val err = com.emir.watchbttest.ideas.StajInbox.refreshNow(); runOnUiThread { toast(err ?: "Güncellendi"); rerender() } }
+            },
+            "Claude'a sor" to { startActivity(ChatActivity.intent(this, "Yeni staj ilanı var mı? ")) }
+        )
+
+        val li = card()
+        li.heading("LinkedIn uyarısı (elle kurulum)")
+        li.body("1) LinkedIn uygulamasında İşler sekmesine gir.\n" +
+            "2) Arama kutusuna \"staj\" ya da \"yeni mezun\" yaz, konumu Türkiye seç.\n" +
+            "3) Sonuçların üstündeki \"Uyarı ayarla\" (Set alert) düğmesini aç.\n" +
+            "4) Bildirimi e-posta ve uygulama olarak seç. Xiaomi'de LinkedIn'e bildirim iznini ve pil kısıtını kaldırmayı unutma.\n" +
+            "Bu özellik LinkedIn'in kendi aracıdır; Jarvis bu ilanları okumaz, bildirimleri \"Ne kaçırdım?\" ile görebilirsin.")
+        actions(li, "LinkedIn İşler'i aç" to { openUrl("https://www.linkedin.com/jobs/") })
+
+        if (list.isEmpty()) { empty("Henüz staj ilanı yok. Staj Radarı ilan dosyasını yazınca burada görünür."); return }
+        list.forEach { j ->
+            val c = card()
+            c.meta("${j.optString("source").ifBlank { "Youthall" }} · puan ${j.optDouble("score", 0.0)} · ${j.optString("date").take(10)}")
+            c.heading(j.optString("title"))
+            c.body(listOf(j.optString("company"), j.optString("reason")).filter { it.isNotBlank() }.joinToString("\n"), maxLines = 6)
+            val btns = ArrayList<Pair<String, () -> Unit>>()
+            if (j.optString("url").startsWith("http")) btns += "İlanı aç" to { openUrl(j.optString("url")) }
+            btns += "Sil" to { confirm("İlan silinsin mi?", j.optString("title"), "Sil") { com.emir.watchbttest.ideas.StajInbox.remove(j.optString("id")); rerender() } }
             actions(c, *btns.toTypedArray())
         }
     }
