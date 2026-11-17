@@ -531,12 +531,27 @@ object VoiceSession {
         }
     }
 
+    /**
+     * Sesi saate yönlendirir. Saat Bluetooth ses cihazı olarak bağlı değilse (Bluetooth kapalı, saat uzakta)
+     * ses kulaklık hoparlöründe kalıp hiç duyulmuyordu: o durumda telefonun hoparlörüne verilir ve Emir'e bildirilir.
+     */
     private fun routeAudioToWatch() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val watch = am.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
-        if (watch == null) AppLog.log("Saat ses cihazı listesinde yok; ses telefondan çıkabilir.")
-        else AppLog.log("Ses saate yönlendirildi: ${am.setCommunicationDevice(watch)}")
+        val devices = am.availableCommunicationDevices
+        val watch = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        val ok = watch != null && try { am.setCommunicationDevice(watch) } catch (e: Exception) { false }
+        if (ok) {
+            AppLog.log("Ses saate yönlendirildi.")
+            return
+        }
+        val speaker = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        val onSpeaker = speaker != null && try { am.setCommunicationDevice(speaker) } catch (e: Exception) { false }
+        val why = if (watch == null) "Saat Bluetooth ses cihazı olarak bağlı değil (Bluetooth açık mı, saat yakında mı?)"
+        else "Ses saate yönlendirilemedi"
+        val msg = "$why; ses ${if (onSpeaker) "telefonun hoparlöründen" else "telefondan"} çıkıyor."
+        AppLog.log(msg)
+        Notifier.showReply(app, msg)
     }
 
     private fun recognizerError(e: Int) = when (e) {
