@@ -55,12 +55,30 @@ jobs:
           HMS_APP_ID: ${{ secrets.HMS_APP_ID }}
         run: |
           echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          # Yapıştırırken gelen boşluk, satır sonu, tırnak ya da "ANTHROPIC_API_KEY=" önekini temizle
+          ANTHROPIC_API_KEY="$(printf '%s' "$ANTHROPIC_API_KEY" | tr -d ' \t\r\n"'"'"'')"
+          ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY#ANTHROPIC_API_KEY=}"
+          KEY_OK=true
+          if [ -n "$ANTHROPIC_API_KEY" ]; then
+            # Anahtarı yayınlamadan önce Anthropic'e sor (anahtar loga yazılmaz; yalnızca son 4 hanesi)
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' https://api.anthropic.com/v1/models \
+              -H "x-api-key: $ANTHROPIC_API_KEY" -H "anthropic-version: 2023-06-01" || echo 000)
+            TAIL="${ANTHROPIC_API_KEY: -4}"
+            if [ "$CODE" = "200" ]; then
+              echo "Anthropic anahtarı geçerli (sonu ...$TAIL)"
+            elif [ "$CODE" = "401" ] || [ "$CODE" = "403" ]; then
+              echo "::error::ANTHROPIC_API_KEY geçersiz (HTTP $CODE, sonu ...$TAIL). console.anthropic.com -> API Keys'teki anahtarla karşılaştır; bu sürüm yayınlanmayacak."
+              KEY_OK=false
+            else
+              echo "::warning::Anahtar kontrol edilemedi (HTTP $CODE); yine de devam ediliyor."
+            fi
+          fi
           printf 'ANTHROPIC_API_KEY=%s\nGITHUB_TOKEN=%s\nHMS_APP_ID=%s\n' "$ANTHROPIC_API_KEY" "$APP_GITHUB_TOKEN" "$HMS_APP_ID" > local.properties
           if [ -n "$DEBUG_KEYSTORE_B64" ]; then
             mkdir -p ~/.android
             echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
           fi
-          if [ -n "$ANTHROPIC_API_KEY" ] && [ -n "$APP_GITHUB_TOKEN" ] && [ -n "$DEBUG_KEYSTORE_B64" ]; then
+          if [ "$KEY_OK" = "true" ] && [ -n "$ANTHROPIC_API_KEY" ] && [ -n "$APP_GITHUB_TOKEN" ] && [ -n "$DEBUG_KEYSTORE_B64" ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Gizli bilgilerden biri eksik; uygulama derlenecek ama yayinlanmayacak."

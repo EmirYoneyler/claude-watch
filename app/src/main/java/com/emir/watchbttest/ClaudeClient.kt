@@ -359,7 +359,8 @@ class ClaudeClient(
         } ?: raw.take(200)
         val retryAfterMs = ((conn.getHeaderField("retry-after")?.toDoubleOrNull() ?: 0.0) * 1000).toLong()
         val why = when {
-            code == 401 -> "API anahtarı geçersiz (401)"
+            code == 401 -> "API anahtarı geçersiz (401). Uygulamadaki anahtarın sonu ...${apiKey.takeLast(4)}, sürüm ${BuildConfig.VERSION_CODE}. " +
+                "Konsoldaki anahtarın sonu farklıysa GitHub'daki ANTHROPIC_API_KEY'i güncelle ve Actions'ta 'Run workflow' ile yeni sürüm derlet"
             code == 400 -> "istek hatalı (400)"
             code == 402 || msg.contains("credit", ignoreCase = true) -> "kredi yetersiz ($code)"
             code == 429 -> "hız sınırı (429)"
