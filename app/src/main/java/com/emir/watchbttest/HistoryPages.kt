@@ -9,6 +9,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import com.emir.watchbttest.notifications.NotificationStore
+import com.emir.watchbttest.tools.ActionJournal
+import com.emir.watchbttest.tools.ToolRegistry
+import com.emir.watchbttest.tools.Undoer
 import com.emir.watchbttest.ui.Page
 import com.emir.watchbttest.ui.Palette
 import kotlin.concurrent.thread
@@ -265,5 +268,57 @@ class ReportActivity : Page() {
 
         fun intent(context: android.content.Context, path: String, title: String): Intent =
             Intent(context, ReportActivity::class.java).putExtra(EXTRA_PATH, path).putExtra(EXTRA_TITLE, title)
+    }
+}
+
+/** Jarvis'in yaptığı değişiklikler (son 7 gün): her satırda "Geri al" düğmesi. */
+class JarvisActionsActivity : Page() {
+
+    override val pageTitle = "Jarvis'in yaptıkları"
+    private var busy = false
+
+    override fun onReady() {
+        VoiceSession.init(this) // araç listesi (geri alma bilgisi araçta) hazır olsun
+        setSubtitle("Son 7 gün")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rerender()
+    }
+
+    override fun render() {
+        val journal = ActionJournal.init(this)
+        val top = card()
+        top.body(
+            "Jarvis takvime etkinlik eklediğinde ya da sildiğinde, not dosyalarını, panonu değiştirdiğinde ve bir işi devrettiğinde burada görünür. " +
+                "Sesle de söyleyebilirsin: \"son yaptığını geri al\", \"bugün neyi değiştirdin\". Kayıtlar 7 gün telefonda kalır; " +
+                "not dosyası silince ya da \"unut\" deyince ilgili eski kayıtlar da silinir."
+        )
+        val list = journal.entries().asReversed()
+        section("Değişiklikler", "${list.size} kayıt")
+        if (list.isEmpty()) { empty("Jarvis henüz bir şeyi değiştirmedi."); return }
+        list.forEach { e ->
+            val c = card()
+            c.meta("${date(e.time)}  ·  ${ago(e.time)}  ·  ${Undoer.status(e)}")
+            c.heading(e.summary)
+            if (e.pending) {
+                actions(c, "Geri al" to {
+                    confirm("Geri alınsın mı?", e.summary, "Geri al") { undo(journal, e) }
+                })
+            }
+        }
+    }
+
+    private fun undo(journal: ActionJournal, e: ActionJournal.Entry) {
+        if (busy) return
+        busy = true
+        thread {
+            val r = Undoer.undo(journal, ToolRegistry.current, e)
+            main.post {
+                busy = false
+                if (!isFinishing) { rerender(); info(if (r.done) "Geri alındı" else "Geri alınamadı", r.message) }
+            }
+        }
     }
 }

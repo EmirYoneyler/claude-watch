@@ -220,11 +220,47 @@ class DelegateTaskTool : AssistantTool {
     override fun confirmationQuestion(input: JSONObject): String =
         "${input.optString("title")} işini arka planda başlatıyorum, bitince seni ararım. Onaylıyor musun?"
 
+    /** İş henüz sıradaysa (işlenmeye başlamadıysa) iş akışı çalışmasını iptal eder; başladıysa geri alınamaz. */
+    override fun undo(entry: ActionJournal.Entry): UndoResult {
+        val at = entry.data.optLong("dispatched_at", entry.time)
+        val r = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/actions/workflows/agent.yml/runs?per_page=10")
+        if (!r.ok) return UndoResult(false, "İşler okunamadı (HTTP ${r.code}).", retry = true)
+        val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+        val runs = JSONObject(r.body).optJSONArray("workflow_runs") ?: JSONArray()
+        val mine = (0 until runs.length()).map { runs.getJSONObject(it) }.filter {
+            val created = try { iso.parse(it.optString("created_at"))?.time ?: 0L } catch (e: Exception) { 0L }
+            created >= at - 60_000L && it.optString("event") == "workflow_dispatch"
+        }
+        if (mine.isEmpty()) {
+            // GitHub kaydı birkaç saniye geç gösterebilir
+            return if (System.currentTimeMillis() - at < 120_000L) UndoResult(false, "İş henüz sırada görünmüyor; bir dakika sonra tekrar dene.", retry = true)
+            else UndoResult(false, "İş kuyrukta bulunamadı; işlenmiş olabilir. Bu geri alınamaz.")
+        }
+        val queued = mine.filter { it.optString("status") in setOf("queued", "pending", "waiting", "requested") }
+        if (queued.isEmpty()) {
+            return if (mine.any { it.optString("status") == "in_progress" })
+                UndoResult(false, "İş çalışmaya başladı, bu geri alınamaz. İstersen cancel_task ile durdurabilirsin; PR açıldıysa kapatman gerekir.")
+            else UndoResult(false, "İş çoktan işlendi, bu geri alınamaz. Açılan PR'ı birleştirmemen yeter.")
+        }
+        val ok = queued.count { GitHub.request("POST", "/repos/${Config.SCOUT_REPO}/actions/runs/${it.optLong("id")}/cancel").ok }
+        return if (ok > 0) UndoResult(true, "İş kuyruktan çekildi, çalışmayacak.")
+        else UndoResult(false, "İş iptal edilemedi; token'da Actions yazma izni olmayabilir.", retry = true)
+    }
+
     override fun run(input: JSONObject): String {
         val repo = input.optString("repo").trim()
         val issue = input.optInt("issue", 0).takeIf { it > 0 }
+        val dispatchedAt = System.currentTimeMillis()
         val ok = startJob(input.optString("task"), repo, issue, input.optString("title"))
-        return if (ok) "İş başlatıldı. Emir'e bitince arayacağını söyle (genelde 5-30 dakika)."
+        if (ok) {
+            ActionJournal.shared?.record(
+                name, "İş devredildi: ${input.optString("title").take(60)}",
+                JSONObject().put("dispatched_at", dispatchedAt).put("title", input.optString("title"))
+            )
+        }
+        return if (ok) "İş başlatıldı. Emir'e bitince arayacağını söyle (genelde 5-30 dakika). " +
+            "Daha çalışmaya başlamadıysa 'geri al' ile kuyruktan çekilebilir (undo_last)."
         else "İş başlatılamadı; GitHub ayarlarında bir eksik var (token izinleri ya da secret'lar). Emir'e kısaca söyle."
     }
 }
@@ -475,8 +511,13 @@ class ForgetTool : AssistantTool {
     override val description = "Kalıcı hafızadan, içinde verilen kelime geçen bilgileri siler."
     override val inputSchema = objectSchema("text" to stringProp("Silinecek bilgide geçen kelime"), required = listOf("text"))
     override fun run(input: JSONObject): String {
-        val n = com.emir.watchbttest.Memory.forget(input.optString("text"))
-        return if (n > 0) "$n bilgi silindi." else "Eşleşen bilgi yok."
+        val text = input.optString("text")
+        val n = com.emir.watchbttest.Memory.forget(text)
+        // Silinen bilgi işlem günlüğündeki eski not hâllerinde de yaşamasın
+        val t = text.lowercase().trim()
+        val j = if (t.isEmpty()) 0 else ActionJournal.shared?.purge("memory") { it.data.toString().lowercase().contains(t) } ?: 0
+        return if (n > 0 || j > 0) "$n bilgi silindi." + (if (j > 0) " Günlükteki $j eski not kaydı da temizlendi." else "")
+        else "Eşleşen bilgi yok."
     }
 }
 

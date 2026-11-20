@@ -12,7 +12,7 @@ import java.io.File
  * adları ve klasör dışına çıkan (symlink dahil) yollar reddedilir. Boyut sınırları bağlamın şişmesini önler.
  * Android'e bağımlı değildir; testler geçici klasörle çalışır.
  */
-class MemoryTool(private val root: File) : AssistantTool {
+class MemoryTool(private val root: File, private val journal: ActionJournal? = null) : AssistantTool {
 
     override val name = "memory"
     override val description = "Kalıcı hafıza (Anthropic'in hazır memory aracı)."
@@ -24,7 +24,11 @@ class MemoryTool(private val root: File) : AssistantTool {
     override fun run(input: JSONObject): String = synchronized(LOCK) {
         try {
             root.mkdirs()
-            when (input.optString("command")) {
+            val command = input.optString("command")
+            // Değiştiren komutlardan önce dokunulacak dosyaların eski hâli alınır (geri alma için)
+            val keys = if (journal != null) touched(command, input) else emptyList()
+            val before = if (keys.isEmpty()) null else snapshot(keys)
+            val result = when (command) {
                 "view" -> view(input.optString("path"), input.optJSONArray("view_range")?.let { it.optInt(0) to it.optInt(1, -1) })
                 "create" -> create(input.optString("path"), input.optString("file_text"))
                 "str_replace" -> strReplace(input.optString("path"), input.optString("old_str"), input.optString("new_str"))
@@ -33,9 +37,70 @@ class MemoryTool(private val root: File) : AssistantTool {
                 "rename" -> rename(input.optString("old_path"), input.optString("new_path"))
                 else -> "Error: unknown command ${input.optString("command")}"
             }
+            if (before != null && journal != null) {
+                val after = snapshot(before.keys().asSequence().toList().plus(keys).distinct())
+                // Gerçekten bir şey değiştiyse kaydet
+                if (before.toString() != after.toString()) {
+                    val names = keys.joinToString(", ") { it.substringAfterLast('/') }
+                    journal.record(name, "Not dosyası ${commandText(command)}: $names", JSONObject().put("command", command).put("files", before))
+                }
+            }
+            result
         } catch (e: PathException) {
             "Error: ${e.message}"
         }
+    }
+
+    /** Aracın geri alması: kayıttaki dosyaları eski hâline getirir (yoktuysa siler). */
+    override fun undo(entry: ActionJournal.Entry): UndoResult = synchronized(LOCK) {
+        val files = entry.data.optJSONObject("files") ?: return UndoResult(false, "Kayıtta eski hâl yok.")
+        try {
+            root.mkdirs()
+            val paths = files.keys().asSequence().toList()
+            // Önce sonradan oluşan yolları sil (yeniden adlandırmanın yeni adı), sonra eski içerikleri yaz
+            paths.filter { files.isNull(it) }.forEach { resolve(it).takeIf { f -> f.exists() }?.deleteRecursively() }
+            paths.filterNot { files.isNull(it) }.forEach { path ->
+                val f = resolve(path, forWrite = true)
+                f.parentFile?.mkdirs()
+                f.writeText(files.getString(path))
+            }
+            UndoResult(true, "Not dosyaları eski hâline döndü.")
+        } catch (e: PathException) {
+            UndoResult(false, "Geri alınamadı: ${e.message}")
+        }
+    }
+
+    /** Komutun değiştirebileceği sanal yollar (okuma komutlarında boş). */
+    private fun touched(command: String, input: JSONObject): List<String> = when (command) {
+        "create", "str_replace", "insert", "delete" -> listOf(input.optString("path"))
+        "rename" -> listOf(input.optString("old_path"), input.optString("new_path"))
+        else -> emptyList()
+    }
+
+    /** Yol -> dosya metni (yoksa null). Klasör verilirse içindeki dosyalar dahil edilir. Geçersiz yollar atlanır. */
+    private fun snapshot(paths: List<String>): JSONObject {
+        val out = JSONObject()
+        for (p in paths) {
+            try {
+                val f = resolve(p)
+                when {
+                    f.isFile -> if (!out.has(virtual(f))) out.put(virtual(f), f.readText())
+                    f.isDirectory -> f.walkTopDown().filter { it.isFile }.forEach { out.put(virtual(it), it.readText()) }
+                    else -> if (!out.has(p.trim())) out.put(p.trim(), JSONObject.NULL)
+                }
+            } catch (e: PathException) {
+                // geçersiz yol: komut zaten hata verir, kaydı etkilemez
+            }
+        }
+        return out
+    }
+
+    private fun commandText(c: String) = when (c) {
+        "create" -> "yazıldı"
+        "str_replace", "insert" -> "düzenlendi"
+        "delete" -> "silindi"
+        "rename" -> "yeniden adlandırıldı"
+        else -> "değişti"
     }
 
     // ---------- Dışarıdan (arayüz ve IdeaTools) kullanılan yardımcılar ----------
@@ -51,10 +116,14 @@ class MemoryTool(private val root: File) : AssistantTool {
     }
 
     fun deleteFile(virtualPath: String): Boolean = synchronized(LOCK) {
-        try { resolve(virtualPath).takeIf { it.isFile }?.delete() ?: false } catch (e: PathException) { false }
+        val ok = try { resolve(virtualPath).takeIf { it.isFile }?.delete() ?: false } catch (e: PathException) { false }
+        // Silinen not günlükte eski hâliyle yaşamasın
+        if (ok) journal?.purge(name) { virtualPath in it.data.optJSONObject("files")?.keys()?.asSequence().orEmpty() }
+        ok
     }
 
     fun deleteAll(): Int = synchronized(LOCK) {
+        journal?.purge(name)
         val n = fileCount()
         root.listFiles()?.forEach { it.deleteRecursively() }
         root.mkdirs()
@@ -311,7 +380,7 @@ class MemoryTool(private val root: File) : AssistantTool {
         /** Uygulama klasöründeki (filesDir/memories) ortak örnek. */
         fun init(context: android.content.Context): MemoryTool =
             shared ?: synchronized(LOCK) {
-                shared ?: MemoryTool(File(context.applicationContext.filesDir, "memories")).also { shared = it }
+                shared ?: MemoryTool(File(context.applicationContext.filesDir, "memories"), ActionJournal.init(context)).also { shared = it }
             }
     }
 }

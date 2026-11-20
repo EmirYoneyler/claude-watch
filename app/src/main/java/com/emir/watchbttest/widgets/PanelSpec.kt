@@ -53,6 +53,9 @@ class PanelStore(private val file: File) {
 
     fun clear() = synchronized(lock) { save(Spec("Jarvis", emptyList())) }
 
+    /** Geri alma için: panoyu verilen eski tarife aynen döndürür. */
+    fun restore(spec: Spec) = synchronized(lock) { save(spec) }
+
     private fun clean(r: Row) = Row(r.label.trim().take(MAX_LABEL), r.source, r.arg.trim().take(MAX_ARG))
 
     private fun load(): Spec = try {

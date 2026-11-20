@@ -38,6 +38,22 @@ object CalendarReminders {
         ed.apply()
     }
 
+    /** Etkinlik için seçilmiş hatırlatma süresi (dakika); seçilmemişse varsayılan. */
+    fun getLead(c: Context, eventId: Long, begin: Long): Int =
+        prefs(c).getInt(key(eventId, begin), DEFAULT_LEAD_MIN)
+
+    /** Etkinlik silinince/geri alınınca onun için kurulmuş alarmı ve süre kaydını kaldırır. */
+    fun cancel(c: Context, eventId: Long, begin: Long) = synchronized(this) {
+        val ctx = c.applicationContext
+        prefs(ctx).edit().remove(key(eventId, begin)).apply()
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return@synchronized
+        val pi = PendingIntent.getBroadcast(
+            ctx, key(eventId, begin).hashCode(), Intent(ctx, CalendarReminderReceiver::class.java).setAction(ACTION),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
+        )
+        if (pi != null) { am.cancel(pi); pi.cancel() }
+    }
+
     fun rescan(context: Context) {
         val c = context.applicationContext
         if (ContextCompat.checkSelfPermission(c, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return
