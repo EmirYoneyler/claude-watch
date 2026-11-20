@@ -358,7 +358,48 @@ object VoiceSession {
             say("Görüşürüz!", ID_BYE)
             return
         }
-        ask(text)
+        reflexOrAsk(text)
+    }
+
+    /**
+     * Önce refleks katmanı: net bir tek adımlık komutsa Claude'a gitmeden araçla çalıştırıp hemen söyler.
+     * Eşleşme yoksa ya da refleks başarısız olursa her zamanki gibi Claude'a gider.
+     */
+    private fun reflexOrAsk(text: String) {
+        val m = Reflex.match(text)
+        if (m == null) {
+            ask(text)
+            return
+        }
+        turn++
+        val myTurn = turn
+        pendingUtterances = 0
+        answerDone = false
+        fillerSaid = false
+        answer.setLength(0)
+        thread(name = "reflex-turn-$myTurn") {
+            val reply = try {
+                Reflex.run(app, m, com.emir.watchbttest.usage.FeatureLog.VOICE)
+            } catch (e: Exception) {
+                null
+            }
+            main.post {
+                if (!active || myTurn != turn) return@post
+                if (reply == null) {
+                    ask(text) // refleks tutmadı: Claude'a bırak
+                    return@post
+                }
+                // Claude bir sonraki turda görsün: konuşma kopmasın, işi tekrarlamasın
+                history.add(JSONObject().put("role", "user").put("content", text))
+                history.add(JSONObject().put("role", "assistant").put("content", reply.speech + Reflex.actionNote(m, reply)))
+                trimHistory()
+                answer.append(reply.speech)
+                WatchLink.record('C', reply.speech)
+                speakChunk(myTurn, reply.speech)
+                answerDone = true
+                checkTurnEnd()
+            }
+        }
     }
 
     // ---------- Claude'a soru ----------

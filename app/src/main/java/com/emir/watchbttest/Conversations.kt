@@ -29,11 +29,15 @@ object Conversations {
         val f = file ?: return
         val msgs = JSONArray()
         history.forEach { m ->
-            val text = m.optString("content")
+            val raw = m.optString("content")
+            val text = raw
                 .replace(Regex("\\n?\\[İşlem kaydı:[^\\]]*\\]?"), "")
                 .trim()
             if (text.isEmpty() || text.startsWith("[")) return@forEach // sistem notları
-            msgs.put(JSONObject().put("u", m.optString("role") == "user").put("text", text.take(4000)))
+            val o = JSONObject().put("u", m.optString("role") == "user").put("text", text.take(4000))
+            // Refleksle (Claude'a gitmeden) cevaplanan asistan mesajı etiketlenir
+            if (raw.contains("[İşlem kaydı: refleks ")) o.put("reflex", true)
+            msgs.put(o)
         }
         if (msgs.length() == 0) return
         val all = read()
@@ -125,7 +129,7 @@ class ConversationActivity : Page() {
         for (i in 0 until msgs.length()) {
             val m = msgs.getJSONObject(i)
             val mine = m.optBoolean("u")
-            val bubble = label(m.optString("text"), 15f, if (mine) android.graphics.Color.WHITE else Palette.TEXT).apply {
+            val bubble = label(m.optString("text") + if (m.optBoolean("reflex")) "\n⚡ refleks" else "", 15f, if (mine) android.graphics.Color.WHITE else Palette.TEXT).apply {
                 background = round(if (mine) Palette.ACCENT else Palette.CARD, dp(16).toFloat())
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 setTextIsSelectable(true)

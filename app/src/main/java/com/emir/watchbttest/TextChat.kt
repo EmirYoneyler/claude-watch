@@ -71,7 +71,8 @@ object TextChat {
             handOverToCall(app)
             return
         }
-        ask(app, text)
+        val reflex = Reflex.match(text)
+        if (reflex != null) reflex(app, text, reflex) else ask(app, text)
     }
 
     /** Saatteki Evet / Hayır butonu. Bekleyen bir onay sorusu yoksa false döner. */
@@ -118,11 +119,43 @@ object TextChat {
         }
     }
 
-    private fun ask(app: Context, text: String) {
-        history.add(JSONObject().put("role", "user").put("content", text))
+    private fun trimHistory() {
         val max = Config.HISTORY_TURNS * 2
         while (history.size > max) history.removeAt(0)
         while (history.isNotEmpty() && history[0].optString("role") != "user") history.removeAt(0)
+    }
+
+    /** Refleks: net tek adımlık komut Claude'a gitmeden çalışır; tutmazsa Claude'a düşer. */
+    private fun reflex(app: Context, text: String, m: Reflex.Match) {
+        busy = true
+        onChange?.invoke()
+        thread(name = "reflex-text") {
+            val reply = try {
+                Reflex.run(app, m, com.emir.watchbttest.usage.FeatureLog.TEXT)
+            } catch (e: Exception) {
+                null
+            }
+            main.post {
+                busy = false
+                if (reply == null) {
+                    ask(app, text)
+                    return@post
+                }
+                // Claude bir sonraki mesajda görsün (bağlam kopmasın)
+                history.add(JSONObject().put("role", "user").put("content", text))
+                history.add(JSONObject().put("role", "assistant").put("content", reply.speech + Reflex.actionNote(m, reply)))
+                trimHistory()
+                add(false, reply.speech)
+                WatchLink.record('C', reply.speech)
+                if (onChange == null) Notifier.showReply(app, reply.speech)
+                else onChange?.invoke()
+            }
+        }
+    }
+
+    private fun ask(app: Context, text: String) {
+        history.add(JSONObject().put("role", "user").put("content", text))
+        trimHistory()
         busy = true
         onChange?.invoke()
         val myTurn = ++turn

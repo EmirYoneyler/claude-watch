@@ -36,7 +36,9 @@ class SkillsActivity : Page() {
             Skill("play_music", "Müzik", "Görüşme bitince Duman'dan bir şarkı aç", "YouTube Music'te, görüşme kapanınca çalar."),
             Skill("schedule_call", "Sonra ara", "20 dakika sonra beni ara, çamaşırı hatırlat"),
             Skill(null, "İnternet araması", "Bugün dolar kaç lira?", "Günde ${Config.WEB_SEARCH_MAX_PER_DAY} arama sınırı var."),
-            Skill("end_call", "Görüşmeyi kapat", "Tamam, kapatabilirsin")
+            Skill("end_call", "Görüşmeyi kapat", "Tamam, kapatabilirsin"),
+            Skill(null, "Hızlı komutlar (refleks)", "Müziği durdur", "Saat kaç, hava nasıl, müziği durdur, 10 dakikalık zamanlayıcı kur, ne kaçırdım, panomu temizle: Claude'a gitmeden anında yapılır. " +
+                "Cümle başka bir şey de istiyorsa (\"müziği durdur ve alarm kur\", \"müziği durdurma\") Claude'a gider. Sayacı: Kullanım → Araçlar.")
         ),
         "Takvim" to listOf(
             Skill("list_events", "Etkinlikleri oku", "Bu hafta takvimimde ne var?"),

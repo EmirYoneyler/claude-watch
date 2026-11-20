@@ -13,6 +13,9 @@ object FeatureLog {
     const val VOICE = "voice"
     const val TEXT = "text"
 
+    /** Refleks katmanının (Claude'a gitmeden cevaplanan komut) sayaç kaydı; araç listesinde görünmez. */
+    const val REFLEX = "refleks"
+
     /** Kayıtlar bu kadar gün tutulur (ekran son 7 günü gösterir; karne için iki haftalık veri kalsın). */
     const val RETENTION_DAYS = 14
     private const val MAX_LINES = 5000
@@ -62,21 +65,28 @@ object FeatureLog {
     @Synchronized
     fun counts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
         val since = now - days * DAY_MS
-        return entries.filter { it.time >= since }.groupingBy { it.tool }.eachCount()
+        return entries.filter { it.time >= since && it.tool != REFLEX }.groupingBy { it.tool }.eachCount()
     }
 
     /** Son [days] günde araç başına hatalı çağrı sayısı. */
     @Synchronized
     fun errorCounts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
         val since = now - days * DAY_MS
-        return entries.filter { it.time >= since && !it.ok }.groupingBy { it.tool }.eachCount()
+        return entries.filter { it.time >= since && !it.ok && it.tool != REFLEX }.groupingBy { it.tool }.eachCount()
     }
 
     /** Son [days] günde ses / yazı oturumu başına toplam çağrı. */
     @Synchronized
     fun channelCounts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
         val since = now - days * DAY_MS
-        return entries.filter { it.time >= since }.groupingBy { it.channel }.eachCount()
+        return entries.filter { it.time >= since && it.tool != REFLEX }.groupingBy { it.channel }.eachCount()
+    }
+
+    /** Son [days] günde Claude'a gitmeden refleksle cevaplanan komut sayısı. */
+    @Synchronized
+    fun reflexCount(days: Int = 7, now: Long = System.currentTimeMillis()): Int {
+        val since = now - days * DAY_MS
+        return entries.count { it.time >= since && it.tool == REFLEX }
     }
 
     /** Bilinen araç adlarını saklar; ekran, hiç çağrılmayanları bununla bulur. */

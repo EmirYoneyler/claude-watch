@@ -127,6 +127,7 @@ class UsageActivity : Page() {
         val ch = FeatureLog.channelCounts(7)
         content.addView(label("Son 7 gün: sesli ${ch[FeatureLog.VOICE] ?: 0} · yazılı ${ch[FeatureLog.TEXT] ?: 0} araç çağrısı. " +
             "Kırmızı = bu hafta hiç kullanılmadı. Yalnızca araç adı ve sayı tutulur, konuşma içeriği tutulmaz.", 12f, Palette.MUTED), lp(top = 12))
+        content.addView(label("⚡ Refleksle cevaplanan (Claude'a gitmeden, son 7 gün): ${FeatureLog.reflexCount(7)}", 13f, Palette.SOFT), lp(top = 8))
         if (rows.isEmpty()) { empty("Henüz kayıt yok. Claude ile bir kez konuşunca araç listesi burada görünür."); return }
         val max = rows.maxOf { it.second }.coerceAtLeast(1)
         val c = card()
