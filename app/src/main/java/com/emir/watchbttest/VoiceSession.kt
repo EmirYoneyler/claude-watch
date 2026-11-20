@@ -105,6 +105,7 @@ object VoiceSession {
         val memoryTool = com.emir.watchbttest.tools.MemoryTool.init(app)
         Usage.init(app)
         com.emir.watchbttest.usage.FeatureLog.init(app)
+        val journal = com.emir.watchbttest.tools.ActionJournal.init(app)
         claude = ClaudeClient(
             BuildConfig.ANTHROPIC_API_KEY,
             ToolRegistry(
@@ -119,6 +120,7 @@ object VoiceSession {
                     com.emir.watchbttest.tools.AddCourseTool(app) { claude }, com.emir.watchbttest.tools.QuizMeTool(app) { claude },
                     com.emir.watchbttest.tools.AnswerQuestionTool(app) { claude }, com.emir.watchbttest.tools.WeakTopicsTool(app),
                     com.emir.watchbttest.tools.PanelSetTool(app), com.emir.watchbttest.tools.PanelAddRowTool(app), com.emir.watchbttest.tools.PanelClearTool(app),
+                    com.emir.watchbttest.tools.UndoLastTool({ journal }, { ToolRegistry.current }), com.emir.watchbttest.tools.ChangesTodayTool({ journal }),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES

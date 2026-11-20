@@ -86,6 +86,10 @@ class SkillsActivity : Page() {
             Skill("panel_add_row", "Satır ekle", "Panoya Ankara'nın havasını ekle"),
             Skill("panel_clear", "Panoyu temizle", "Panomu temizle")
         ),
+        "Geri al" to listOf(
+            Skill("undo_last", "Son yaptığını geri al", "Jarvis, son yaptığını geri al", "Takvim, not dosyaları, pano ve henüz başlamamış devredilen iş geri alınır. Ana ekran → Jarvis'in yaptıkları sayfasında her satırda Geri al düğmesi var."),
+            Skill("changes_today", "Bugün neyi değiştirdin", "Bugün takvimde neyi değiştirdin?", "Kayıtlar 7 gün tutulur.")
+        ),
         "Kendiliğinden çalışanlar" to listOf(
             Skill(null, "Sabah brifingi", "", "Her sabah 08:30'da saate: takvim, rüya sonucu, bildirimler, harcama."),
             Skill(null, "Gece rüyası", "", "03:00 civarı hafızayı düzenler; sonucu sabah saate gelir."),

@@ -194,6 +194,11 @@
             android:label="Sabah brifingi" />
 
         <activity
+            android:name=".JarvisActionsActivity"
+            android:exported="false"
+            android:label="Jarvis'in yaptıkları" />
+
+        <activity
             android:name=".NotificationsActivity"
             android:exported="false"
             android:label="Bildirimler" />

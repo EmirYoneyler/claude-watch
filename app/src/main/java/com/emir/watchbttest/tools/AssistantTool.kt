@@ -32,6 +32,12 @@ interface AssistantTool {
     /** Aracı çalıştırır ve sonucu Claude'a gidecek düz metin olarak döndürür. Arka planda çağrılır. */
     fun run(input: JSONObject): String
 
+    /**
+     * Bir şeyi değiştiren araç, işlemden önceki durumu [ActionJournal]'a kendisi yazar (kayıtta kendi adı olur)
+     * ve burada o kaydı tersine çevirir. Okuma yapan araçlar bunu boş bırakır.
+     */
+    fun undo(entry: ActionJournal.Entry): UndoResult = UndoResult(false, "Bu işlem geri alınamaz.")
+
     fun definition(): JSONObject = JSONObject()
         .put("name", name)
         .put("description", description)

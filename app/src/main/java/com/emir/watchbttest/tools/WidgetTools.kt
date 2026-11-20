@@ -24,6 +24,19 @@ private fun parseRow(o: JSONObject): PanelStore.Row? {
 /** Pano değişince widget'ı hemen tazeler (periyodik iş pil kısıtıyla gecikebilir). */
 private fun changed(app: Context) = Panel.refreshNow(app)
 
+/** Pano değişmeden önceki hâli günlüğe yazar (geri alma için). */
+private fun recordBefore(app: Context, tool: String, summary: String, before: PanelStore.Spec) {
+    ActionJournal.init(app).record(tool, summary, JSONObject().put("spec", PanelStore.toJson(before)))
+}
+
+/** Günlükteki eski pano tarifini geri yükler (üç pano aracı da aynı yolu kullanır). */
+private fun restorePanel(app: Context, entry: ActionJournal.Entry): UndoResult {
+    val spec = entry.data.optJSONObject("spec") ?: return UndoResult(false, "Kayıtta eski pano yok.")
+    Panel.store(app).restore(PanelStore.fromJson(spec))
+    changed(app)
+    return UndoResult(true, "Pano eski hâline döndü.")
+}
+
 /** Ana ekran widget'ının (ve ileride saatin) panosunu baştan kurar. */
 class PanelSetTool(private val app: Context) : AssistantTool {
     override val name = "panel_set"
@@ -40,10 +53,14 @@ class PanelSetTool(private val app: Context) : AssistantTool {
         required = listOf("title", "rows")
     )
 
+    override fun undo(entry: ActionJournal.Entry) = restorePanel(app, entry)
+
     override fun run(input: JSONObject): String {
         val arr = input.optJSONArray("rows") ?: JSONArray()
         val rows = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::parseRow) }
+        val before = Panel.store(app).get()
         val (spec, dropped) = Panel.store(app).set(input.optString("title"), rows)
+        recordBefore(app, name, "Pano kuruldu: '${spec.title}', ${spec.rows.size} satır", before)
         changed(app)
         return "Pano kuruldu: '${spec.title}', ${spec.rows.size} satır." +
             (if (dropped > 0 || arr.length() > rows.size) " Geçersiz ya da fazla satırlar atıldı." else "") +
@@ -63,10 +80,14 @@ class PanelAddRowTool(private val app: Context) : AssistantTool {
         required = listOf("label", "source")
     )
 
+    override fun undo(entry: ActionJournal.Entry) = restorePanel(app, entry)
+
     override fun run(input: JSONObject): String {
         val row = parseRow(input) ?: return "Bilinmeyen kaynak. Geçerli kaynaklar: $SOURCE_HELP"
         if (row.label.isBlank()) return "Satır başlığı boş olamaz."
+        val before = Panel.store(app).get()
         if (!Panel.store(app).addRow(row)) return "Pano dolu (en çok ${PanelStore.MAX_ROWS} satır). Önce panel_clear ya da panel_set kullan."
+        recordBefore(app, name, "Panoya satır eklendi: ${row.label}", before)
         changed(app)
         return "'${row.label}' satırı panoya eklendi."
     }
@@ -77,8 +98,12 @@ class PanelClearTool(private val app: Context) : AssistantTool {
     override val description = "Ana ekran panosunu boşaltır ('panomu temizle', 'widget'ı kaldır')."
     override val inputSchema = objectSchema()
 
+    override fun undo(entry: ActionJournal.Entry) = restorePanel(app, entry)
+
     override fun run(input: JSONObject): String {
+        val before = Panel.store(app).get()
         Panel.store(app).clear()
+        recordBefore(app, name, "Pano temizlendi", before)
         changed(app)
         return "Pano boşaltıldı."
     }

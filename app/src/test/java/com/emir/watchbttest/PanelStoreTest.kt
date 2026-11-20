@@ -78,4 +78,14 @@ class PanelStoreTest {
         assertEquals("hazır, onay bekliyor", Panel.jobStatus(jobs, "widget"))
         assertEquals("iş yok", Panel.jobStatus(jobs, "yok"))
     }
+
+    @Test fun restoreBringsBackPreviousSpec() {
+        store.set("Eski", listOf(Row("Vize", Source.COUNTDOWN, "2026-12-01")))
+        val before = PanelStore.fromJson(PanelStore.toJson(store.get()))
+        store.set("Yeni", listOf(Row("Hava", Source.WEATHER, "")))
+        store.restore(before)
+        val now = PanelStore(file).get()
+        assertEquals("Eski", now.title)
+        assertEquals(listOf("Vize"), now.rows.map { it.label })
+    }
 }

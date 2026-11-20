@@ -1,5 +1,6 @@
 package com.emir.watchbttest
 
+import com.emir.watchbttest.tools.ActionJournal
 import com.emir.watchbttest.tools.MemoryTool
 import org.json.JSONArray
 import org.json.JSONObject
@@ -128,5 +129,66 @@ class MemoryToolTest {
         repeat(MemoryTool.MAX_FILES + 5) { tool.saveShared("x", "not $it") }
         assertTrue(tool.listFiles().size <= MemoryTool.MAX_FILES)
         assertNull(tool.saveShared("x", "bir not daha"))
+    }
+
+    // ---------- Geri alma (işlem günlüğü) ----------
+
+    private val journal = ActionJournal(File(base, "journal.json"))
+    private val jtool = MemoryTool(root, journal)
+
+    private fun jrun(vararg kv: Pair<String, Any>): String =
+        jtool.run(JSONObject().apply { kv.forEach { (k, v) -> put(k, v) } })
+
+    @Test fun undoRestoresDeletedFile() {
+        jrun("command" to "create", "path" to "/memories/a.md", "file_text" to "önemli not\n")
+        assertTrue(jrun("command" to "delete", "path" to "/memories/a.md").startsWith("Successfully deleted"))
+        assertFalse(File(root, "a.md").exists())
+        val e = journal.lastPending()!!
+        assertTrue(jtool.undo(e).done)
+        assertEquals("önemli not\n", File(root, "a.md").readText())
+    }
+
+    @Test fun undoRestoresStrReplaceAndRemovesCreatedFile() {
+        jrun("command" to "create", "path" to "/memories/a.md", "file_text" to "bir iki\n")
+        jrun("command" to "str_replace", "path" to "/memories/a.md", "old_str" to "iki", "new_str" to "üç")
+        assertEquals("bir üç\n", File(root, "a.md").readText())
+        assertTrue(jtool.undo(journal.lastPending()!!).done)
+        assertEquals("bir iki\n", File(root, "a.md").readText())
+        // create'in geri alınması dosyayı siler
+        val create = journal.entries().first()
+        assertTrue(jtool.undo(create).done)
+        assertFalse(File(root, "a.md").exists())
+    }
+
+    @Test fun undoRestoresRename() {
+        jrun("command" to "create", "path" to "/memories/a.md", "file_text" to "x\n")
+        jrun("command" to "rename", "old_path" to "/memories/a.md", "new_path" to "/memories/b.md")
+        assertTrue(File(root, "b.md").exists())
+        assertTrue(jtool.undo(journal.lastPending()!!).done)
+        assertTrue(File(root, "a.md").exists())
+        assertFalse(File(root, "b.md").exists())
+    }
+
+    @Test fun readsAndFailedCommandsAreNotJournaled() {
+        jrun("command" to "create", "path" to "/memories/a.md", "file_text" to "x\nx\n")
+        val n = journal.entries().size
+        jrun("command" to "view", "path" to "/memories/a.md")
+        jrun("command" to "str_replace", "path" to "/memories/a.md", "old_str" to "x", "new_str" to "y") // belirsiz: yapılmaz
+        jrun("command" to "delete", "path" to "/memories/yok.md")
+        jrun("command" to "delete", "path" to "/memories/../x.md")
+        assertEquals(n, journal.entries().size)
+    }
+
+    @Test fun deletingNotePurgesJournalCopies() {
+        jrun("command" to "create", "path" to "/memories/gizli.md", "file_text" to "banka şifresi 1234\n")
+        jrun("command" to "delete", "path" to "/memories/gizli.md") // günlükte eski hâli var
+        jrun("command" to "create", "path" to "/memories/diger.md", "file_text" to "başka\n")
+        assertTrue(journal.entries().any { it.data.toString().contains("1234") })
+        jrun("command" to "create", "path" to "/memories/gizli.md", "file_text" to "yeni\n")
+        assertTrue(jtool.deleteFile("/memories/gizli.md"))
+        assertFalse(journal.entries().any { it.data.toString().contains("1234") })
+        assertTrue(journal.entries().any { it.data.toString().contains("diger.md") }) // ilgisiz kayıt kalır
+        jtool.deleteAll()
+        assertTrue(journal.entries().none { it.tool == "memory" })
     }
 }
