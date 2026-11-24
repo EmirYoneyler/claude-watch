@@ -179,6 +179,19 @@
             android:label="Staj ilanları" />
 
         <activity
+            android:name=".KeyboardActivity"
+            android:exported="true"
+            android:label="Jarvis klavyesi" />
+
+        <!-- Klavye mikrofon izni isteyemez; bu saydam ekran izin penceresini açar -->
+        <activity
+            android:name=".ime.KeyboardPermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
             android:name=".MailActivity"
             android:exported="false"
             android:label="Posta" />
@@ -249,6 +262,20 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+
+        <!-- Jarvis klavyesi: tek satırlık sesli yazma şeridi (Ayarlar → Klavye'den etkinleştirilir) -->
+        <service
+            android:name=".ime.JarvisKeyboardService"
+            android:exported="true"
+            android:label="Jarvis klavyesi"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/jarvis_ime" />
         </service>
 
         <!-- "Claude" arama hesabı (sahte telefon görüşmesi) -->

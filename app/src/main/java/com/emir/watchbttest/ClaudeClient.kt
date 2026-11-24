@@ -307,15 +307,18 @@ class ClaudeClient(
     }
 
     /** Araçsız, akışsız tek seferlik istek (görüşme özeti gibi arka plan işleri için). */
-    fun complete(model: String, system: String, user: String, maxTokens: Int = 2000): String {
+    fun complete(
+        model: String, system: String, user: String, maxTokens: Int = 2000,
+        connectTimeoutMs: Int = 15_000, readTimeoutMs: Int = 60_000
+    ): String {
         if (apiKey.isBlank()) throw ApiException("API anahtarı boş", false)
         val body = JSONObject().put("model", model).put("max_tokens", maxTokens).put("system", system)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user)))
         val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            connectTimeout = 15_000
-            readTimeout = 60_000
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
             setRequestProperty("x-api-key", apiKey)
             setRequestProperty("anthropic-version", "2023-06-01")
             setRequestProperty("content-type", "application/json")
