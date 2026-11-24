@@ -28,7 +28,7 @@ class BriefingActivity : Page() {
         val top = card(stroke = if (on) null else Palette.LINE)
         top.heading(if (on) "Açık · her sabah 08:30" else "Kapalı")
         top.body("Saate sohbet mesajı ve bildirim olarak gelir: bugünün takvimi, gece rüyasının sonucu, gece gelen bildirimler, " +
-            "dinlemediğin fikirler ve dünkü harcama. Claude çağrılmaz, ücretsizdir.")
+            "dinlemediğin fikirler, dünkü harcama ve (Posta bağlıysa) yeni staj başvuru cevapları. Claude çağrılmaz, ücretsizdir.")
         primary(top, if (busy) "Hazırlanıyor…" else "Şimdi oluştur ve saate gönder") { now() }
         actions(top, (if (on) "Brifingi kapat" else "Brifingi aç") to {
             Briefing.setEnabled(this, !on)

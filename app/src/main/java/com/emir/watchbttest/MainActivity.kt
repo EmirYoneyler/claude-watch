@@ -207,8 +207,11 @@ class MainActivity : AppCompatActivity() {
         val r5 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         tile(r5, "🎯", "Staj ilanları", "Youthall · LinkedIn uyarısı", false) { startActivity(Intent(this, InternshipsActivity::class.java)) }
         tile(r5, "↩️", "Jarvis'in yaptıkları", "Değişiklikler · geri al", false) { startActivity(Intent(this, JarvisActionsActivity::class.java)) }
+        val r6 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        tile(r6, "✉️", "Posta", "Gmail · salt okunur", false) { startActivity(Intent(this, MailActivity::class.java)) }
         grid.addView(r4)
         grid.addView(r5)
+        grid.addView(r6)
         root.addView(grid)
 
         // Kullanım ve maliyet

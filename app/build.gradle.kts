@@ -64,6 +64,8 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation("com.huawei.hms:wearengine:5.0.1.302")
+    // Gmail salt-okunur izni için Google Identity Services AuthorizationClient
+    implementation("com.google.android.gms:play-services-auth:21.6.0")
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
     androidTestImplementation(platform(libs.androidx.compose.bom))

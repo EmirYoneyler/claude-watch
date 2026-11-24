@@ -179,6 +179,11 @@
             android:label="Staj ilanları" />
 
         <activity
+            android:name=".MailActivity"
+            android:exported="false"
+            android:label="Posta" />
+
+        <activity
             android:name=".SavedActivity"
             android:exported="false"
             android:label="Kaydedilenler" />
