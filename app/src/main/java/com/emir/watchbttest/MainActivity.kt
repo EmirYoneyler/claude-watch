@@ -209,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         tile(r5, "↩️", "Jarvis'in yaptıkları", "Değişiklikler · geri al", false) { startActivity(Intent(this, JarvisActionsActivity::class.java)) }
         val r6 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         tile(r6, "✉️", "Posta", "Gmail · salt okunur", false) { startActivity(Intent(this, MailActivity::class.java)) }
+        tile(r6, "⌨️", "Jarvis klavyesi", "Her uygulamada sesle yaz", false) { startActivity(Intent(this, KeyboardActivity::class.java)) }
         grid.addView(r4)
         grid.addView(r5)
         grid.addView(r6)

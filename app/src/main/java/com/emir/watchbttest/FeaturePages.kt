@@ -57,6 +57,10 @@ class SkillsActivity : Page() {
             Skill("undo_dream", "Rüyayı geri al", "Dün gece hafızada yaptığın değişiklikleri geri al"),
             Skill(null, "Jarvis'e kaydet", "", "Herhangi bir uygulamada Paylaş → \"Jarvis'e kaydet\": yazı ya da link hafızaya not olur, özetlenir.")
         ),
+        "Jarvis klavyesi" to listOf(
+            Skill("keyboard", "Her uygulamada sesle yaz", "Jarvis klavyesi nasıl kurulur?",
+                "WhatsApp, LinkedIn, e-postada mikrofona bas, Türkçe konuş; düzgün yazılır. \"resmi\" / \"İngilizce\" düğmesi çevirir, \"daha kısa yap\" der gibi söylersen son yazı değişir, \"geri al\" eskisini getirir. Ana ekran → Jarvis klavyesi.")
+        ),
         "Bilek hocası" to listOf(
             Skill("add_course", "Ders ekle", "Veri yapıları dersini ekle: yığın, kuyruk, ağaç, hash tablosu"),
             Skill("quiz_me", "Beni sına", "Beni veri yapılarından sına"),
@@ -494,5 +498,76 @@ class MailActivity : Page() {
             "5) Test modunda izin yaklaşık 7 günde sona erer; \"Bağlantı kurulamadı\" görürsen buradan yeniden bağla.\n" +
             "6) Telefonda Google Play hizmetleri güncel olmalı (Xiaomi/HyperOS'ta Google hizmetleri açıksa çalışır).")
         actions(setup, "Cloud Console'u aç" to { openUrl("https://console.cloud.google.com/apis/credentials") })
+    }
+}
+
+/** Jarvis klavyesi: kurulum adımları (ayarda etkinleştir, klavyeyi seç, mikrofon izni), kullanım ve son 7 günün sayacı. */
+class KeyboardActivity : Page() {
+
+    override val pageTitle = "Jarvis klavyesi"
+
+    override fun onReady() { FeatureLog.init(this) }
+
+    override fun onResume() {
+        super.onResume()
+        rerender()
+    }
+
+    private fun enabled(): Boolean {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        return imm.enabledInputMethodList.any { it.packageName == packageName }
+    }
+
+    private fun selected(): Boolean =
+        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
+
+    private fun micGranted() = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    override fun render() {
+        val en = enabled()
+        val sel = selected()
+        val mic = micGranted()
+        setSubtitle(if (en && mic) "Hazır · son 7 gün ${FeatureLog.counts(7)["keyboard"] ?: 0} kullanım" else "Kurulum gerekiyor")
+
+        val intro = card()
+        intro.heading("Her uygulamada sesle yaz")
+        intro.body("WhatsApp, LinkedIn, e-posta… Mikrofona bas, Türkçe konuş; Jarvis dolgu sözcüklerini atıp noktalamayı düzeltir, " +
+            "hafızadaki isimleri doğru yazar. \"resmi\" ya da \"İngilizce\" düğmesiyle çevirir. Konuştuktan sonra \"daha kısa yap\" dersen son yazı değişir; " +
+            "\"geri al\" eski hâlini getirir. Tam klavye değil, tek satırlık sesli şerittir; harf yazmak için ⌨ düğmesiyle Gboard'a dön.")
+
+        section("Kurulum (3 adım)")
+        step(1, "Klavyeyi etkinleştir", en, "Açılan listede \"Jarvis klavyesi\" anahtarını aç.", "Ayarı aç") {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+        step(2, "Mikrofon iznini ver", mic, "Klavye mikrofonu bu uygulamanın izniyle kullanır.", "İzin ver") {
+            startActivity(Intent(this, com.emir.watchbttest.ime.KeyboardPermissionActivity::class.java))
+        }
+        step(3, "Yazarken klavyeyi seç", sel, "Bir yazı alanına dokun, klavye değiştirme simgesine (⌨) bas ve \"Jarvis klavyesi\"ni seç.", "Klavye seç") {
+            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker()
+        }
+        val tip = card()
+        tip.meta("Xiaomi / HyperOS")
+        tip.body("Ayarlar → Ek ayarlar → Diller ve giriş → Klavye yolunda da bulabilirsin. Uygulamayı pil kısıtlamasından muaf tut " +
+            "(ana ekrandaki kurulum kartı); yoksa ses tanıma arka planda kapanabilir.")
+
+        section("Gizlilik")
+        val priv = card()
+        priv.body("Şifre alanlarında mikrofon açılmaz ve hiçbir şey Claude'a gitmez. Konuştuklarının yazıya çevrilmiş hâli temizlenmek üzere Claude'a gönderilir; " +
+            "alandaki yazı yalnızca \"daha kısa yap\" gibi bir düzeltme istediğinde gönderilir. Sözlü düzeltmede eski metin 7 gün " +
+            "\"Jarvis'in yaptıkları\" sayfasında durur ve oradan silinebilir.")
+        actions(priv, "Jarvis'in yaptıkları" to { startActivity(Intent(this, JarvisActionsActivity::class.java)) })
+
+        section("Sayaç")
+        val n = FeatureLog.counts(7)["keyboard"] ?: 0
+        val c = card()
+        c.heading("Son 7 gün: $n kullanım")
+        c.meta("Yalnızca sayı tutulur; yazdıkların kaydedilmez.")
+    }
+
+    private fun step(no: Int, title: String, done: Boolean, help: String, button: String, action: () -> Unit) {
+        val c = card(stroke = if (done) Palette.OK else null)
+        c.heading("$no. $title" + if (done) "  ✓" else "")
+        c.body(help)
+        if (!done) actions(c, button to action)
     }
 }
