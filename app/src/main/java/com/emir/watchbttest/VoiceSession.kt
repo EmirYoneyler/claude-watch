@@ -104,6 +104,7 @@ object VoiceSession {
         Memory.init(app)
         val memoryTool = com.emir.watchbttest.tools.MemoryTool.init(app)
         Usage.init(app)
+        com.emir.watchbttest.tools.MailAuth.init(app)
         com.emir.watchbttest.usage.FeatureLog.init(app)
         val journal = com.emir.watchbttest.tools.ActionJournal.init(app)
         claude = ClaudeClient(
@@ -111,7 +112,7 @@ object VoiceSession {
             ToolRegistry(
                 listOf(
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),
-                    GetIdeasTool(), com.emir.watchbttest.tools.ListInternshipsTool(), CreateIssueTool(), IdeaFeedbackTool(), memoryTool, GetPullRequestsTool(), MergePullRequestTool(),
+                    GetIdeasTool(), com.emir.watchbttest.tools.ListInternshipsTool(), com.emir.watchbttest.tools.MailSearchTool(), com.emir.watchbttest.tools.MailReadTool(), com.emir.watchbttest.tools.InternshipRepliesTool(app), CreateIssueTool(), IdeaFeedbackTool(), memoryTool, GetPullRequestsTool(), MergePullRequestTool(),
                     DelegateTaskTool(), ListProjectsTool(), ReadReportTool(), SaveIdeaTool(),
                     RememberTool(), ForgetTool(), com.emir.watchbttest.tools.UndoDreamTool(), CancelTaskTool(), com.emir.watchbttest.tools.CreateRepoTool(), com.emir.watchbttest.tools.ScheduleCallTool(app),
                     ExplainJobTool { claude }, com.emir.watchbttest.tools.AnswerJobTool(), OpenFilePartTool(app), MarkReviewAskedTool(),

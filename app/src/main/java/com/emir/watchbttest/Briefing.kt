@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Sabah brifingi (08:30): bugünün takvimi, gece rüyasının sonucu, kaçan bildirimler, yeni fikirler
- * ve dünkü harcama. Claude çağrılmaz (ücretsiz); metin telefonda hazırlanır, saate sohbet mesajı
+ * dünkü harcama ve (posta bağlıysa) yeni staj başvuru cevapları. Claude çağrılmaz (ücretsiz); metin telefonda hazırlanır, saate sohbet mesajı
  * olarak ve bildirim olarak gider.
  */
 object Briefing {
@@ -60,6 +60,9 @@ object Briefing {
 
         val newIdeas = IdeaInbox.ideas().count { it.optString("status") == "new" }
         if (newIdeas > 0) parts += "Fikir Avcısı'nda dinlemediğin $newIdeas fikir var."
+
+        // Staj başvuru cevapları (posta bağlıysa; hata brifingi bozmaz). Yalnızca şirket adları söylenir.
+        try { com.emir.watchbttest.tools.StajReplies.briefingLine(app)?.let { parts += it } } catch (e: Exception) { /* sessiz */ }
 
         val y = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
         val yDay = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(y.time)

@@ -26,6 +26,12 @@ interface AssistantTool {
      */
     val needsConfirmation: Boolean get() = false
 
+    /**
+     * false ise aracın çıktısı sohbet geçmişine "[İşlem kaydı]" olarak yazılmaz (posta gibi özel ve
+     * güvenilmeyen içerik sonraki turlara taşınmasın). Claude sonucu o turda yine görür.
+     */
+    val keepOutputInHistory: Boolean get() = true
+
     /** Onay istenirken kullanıcıya okunacak soru. */
     fun confirmationQuestion(input: JSONObject): String = "Bunu yapmamı onaylıyor musun?"
 

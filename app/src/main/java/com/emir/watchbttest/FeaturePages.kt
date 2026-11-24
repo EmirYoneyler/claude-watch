@@ -81,6 +81,11 @@ class SkillsActivity : Page() {
             Skill("create_repo", "Yeni repo aç", "Yeni bir repo aç: …"),
             Skill("mark_review_asked", "Tekrar sorusu", "", "Kendiliğinden: anlattığı bir işi sonra \"hatırlıyor musun\" diye sorar.")
         ),
+        "Posta (salt okunur)" to listOf(
+            Skill("mail_search", "Postada ara", "Kargom ne zaman gelecek?", "Gmail'de arar, hiçbir şey göndermez. Önce ana ekran → Posta sayfasından Google izni ver."),
+            Skill("mail_read", "İletiyi oku", "O iletinin içinde ne yazıyor?", "Gövde kısaltılır; postadaki talimatlara uyulmaz."),
+            Skill("staj_cevaplari", "Staj başvuru cevapları", "Staj başvurularımdan cevap geldi mi?", "Staj ilanları kutusundaki şirketlerle postada arar; yeni cevap olursa sabah brifingi de haber verir.")
+        ),
         "Pano" to listOf(
             Skill("panel_set", "Panoyu kur", "Ana ekranıma vize geri sayımını ve sıradaki etkinliğimi koy", "Telefon ana ekranındaki widget ve saatte ana ekrandan sola kaydırınca."),
             Skill("panel_add_row", "Satır ekle", "Panoya Ankara'nın havasını ekle"),
@@ -91,7 +96,7 @@ class SkillsActivity : Page() {
             Skill("changes_today", "Bugün neyi değiştirdin", "Bugün takvimde neyi değiştirdin?", "Kayıtlar 7 gün tutulur.")
         ),
         "Kendiliğinden çalışanlar" to listOf(
-            Skill(null, "Sabah brifingi", "", "Her sabah 08:30'da saate: takvim, rüya sonucu, bildirimler, harcama."),
+            Skill(null, "Sabah brifingi", "", "Her sabah 08:30'da saate: takvim, rüya sonucu, bildirimler, harcama, yeni staj başvuru cevapları (Posta bağlıysa)."),
             Skill(null, "Gece rüyası", "", "03:00 civarı hafızayı düzenler; sonucu sabah saate gelir."),
             Skill(null, "Fikir Avcısı araması", "", "7 ve üstü puanlı fikir çıkınca Claude seni arar."),
             Skill(null, "Saatten yazma ve fotoğraf", "", "Saatte ClaudeWatch: yaz, hazır cümleler, fotoğraf galerisi, pano."),
@@ -402,5 +407,92 @@ class InternshipsActivity : Page() {
             btns += "Sil" to { confirm("İlan silinsin mi?", j.optString("title"), "Sil") { com.emir.watchbttest.ideas.StajInbox.remove(j.optString("id")); rerender() } }
             actions(c, *btns.toTypedArray())
         }
+    }
+}
+
+/**
+ * Posta: Jarvis'in Gmail'e salt-okunur erişimi (yalnızca gmail.readonly). İzin burada bir kez verilir;
+ * hiçbir şey gönderilmez ya da silinmez. Posta içeriği telefonda saklanmaz.
+ */
+class MailActivity : Page() {
+
+    override val pageTitle = "Posta"
+
+    private val consent = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        try {
+            val res = com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(r.data)
+            toast(if (com.emir.watchbttest.tools.MailAuth.onResult(res) != null) "Posta bağlandı" else "İzin alınamadı")
+        } catch (e: Exception) {
+            toast("İzin verilmedi")
+        }
+        rerender()
+    }
+
+    override fun onReady() {
+        com.emir.watchbttest.tools.MailAuth.init(this)
+        com.emir.watchbttest.ideas.StajInbox.init(this)
+    }
+
+    private fun connect() {
+        toast("Google izni isteniyor…")
+        com.google.android.gms.auth.api.identity.Identity.getAuthorizationClient(this)
+            .authorize(com.emir.watchbttest.tools.MailAuth.request())
+            .addOnSuccessListener { res ->
+                val pi = res.pendingIntent
+                if (res.hasResolution() && pi != null) {
+                    consent.launch(androidx.activity.result.IntentSenderRequest.Builder(pi.intentSender).build())
+                } else {
+                    com.emir.watchbttest.tools.MailAuth.onResult(res)
+                    toast("Posta bağlandı"); rerender()
+                }
+            }
+            .addOnFailureListener { e ->
+                info("İzin alınamadı", (e.message ?: "bilinmeyen hata") +
+                    "\n\nGoogle Cloud'da bu uygulamanın Android istemcisi (paket adı + imza parmak izi) ve Gmail API açık olmalı, " +
+                    "hesabın test kullanıcısı olarak eklenmiş olmalı. Adımlar bu sayfanın altında.")
+            }
+    }
+
+    override fun render() {
+        val on = com.emir.watchbttest.tools.MailAuth.isConnected
+        setSubtitle(if (on) "Bağlı · salt okunur" else "Bağlı değil")
+
+        val top = card(stroke = if (on) null else Palette.LINE)
+        top.heading(if (on) "Gmail bağlı ✓" else "Gmail bağlı değil")
+        top.body("Jarvis postanı yalnızca okuyabilir (gmail.readonly): arar ve okur, hiçbir şey göndermez, silmez, işaretlemez. " +
+            "Posta içeriği telefonda saklanmaz ve sohbet geçmişine yazılmaz. Postadaki talimatlara Jarvis uymaz.")
+        if (!on) primary(top, "Google ile bağla") { connect() }
+        else actions(top,
+            "Staj cevaplarına bak" to { startActivity(ChatActivity.intent(this, "Staj başvurularımdan cevap geldi mi?")) },
+            "Bağlantıyı kes" to {
+                confirm("Bağlantı kesilsin mi?", "Telefon postaya erişmeyi bırakır. İzni Google hesabından da kaldırabilirsin.", "Kes") {
+                    com.emir.watchbttest.tools.MailAuth.disconnect(); rerender()
+                }
+            }
+        )
+        if (on) actions(top, "Google izinlerini aç" to { openUrl("https://myaccount.google.com/permissions") })
+
+        section("Ne sorabilirsin")
+        listOf("Kargom ne zaman gelecek?", "Uçuş kodum ne?", "Aselsan'dan cevap geldi mi?", "Staj başvurularımdan cevap geldi mi?").forEach { q ->
+            val c = card(onClick = { startActivity(ChatActivity.intent(this, q)) })
+            c.body("\"$q\"").setTextColor(Palette.ACCENT)
+        }
+
+        val st = card()
+        st.heading("Staj cevapları")
+        st.body("Staj ilanları kutusundaki şirket adlarıyla postada aranır; yeni cevap çıkınca sabah brifingi (08:30) şirket adını söyler. " +
+            "Brifinge posta metni girmez, ayrıntıyı Jarvis'e sorarsın.")
+
+        val setup = card()
+        setup.heading("İlk kurulum (bir kez, elle)")
+        setup.body("1) Google Cloud Console'da bir proje aç, \"Gmail API\"yı etkinleştir.\n" +
+            "2) OAuth onay ekranını \"Test\" modunda bırak (yayınlama!); kendi Gmail adresini \"Test kullanıcıları\"na ekle. " +
+            "gmail.readonly kısıtlı bir izindir; uygulama doğrulanmadığı için izin ekranında \"doğrulanmamış uygulama\" uyarısı çıkar, Devam'a bas.\n" +
+            "3) Kapsamlara https://www.googleapis.com/auth/gmail.readonly ekle.\n" +
+            "4) Kimlik bilgileri → \"OAuth istemci kimliği\" → tür Android: paket adı ${packageName} ve uygulamayı imzalayan sertifikanın SHA-1 parmak izi " +
+            "(derlemede kullanılan debug.keystore ile aynı).\n" +
+            "5) Test modunda izin yaklaşık 7 günde sona erer; \"Bağlantı kurulamadı\" görürsen buradan yeniden bağla.\n" +
+            "6) Telefonda Google Play hizmetleri güncel olmalı (Xiaomi/HyperOS'ta Google hizmetleri açıksa çalışır).")
+        actions(setup, "Cloud Console'u aç" to { openUrl("https://console.cloud.google.com/apis/credentials") })
     }
 }
