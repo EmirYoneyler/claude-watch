@@ -44,6 +44,8 @@
 
     <application
         android:label="Claude Watch"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:theme="@style/Theme.AppCompat.DayNight">
         <!-- Huawei Mobile Services uygulama kimliği; Wear Engine bunu okur -->
         <meta-data
@@ -172,6 +174,11 @@
             android:name=".PanelActivity"
             android:exported="false"
             android:label="Jarvis panosu" />
+
+        <activity
+            android:name=".SpendActivity"
+            android:exported="false"
+            android:label="Harcama defteri" />
 
         <activity
             android:name=".InternshipsActivity"

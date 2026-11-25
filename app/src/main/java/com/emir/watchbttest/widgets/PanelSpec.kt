@@ -15,7 +15,8 @@ class PanelStore(private val file: File) {
         WEATHER("weather", "anlık hava (arg: yer, boşsa İstanbul)"),
         STUDY_DUE("study_due", "sıradaki çalışma konusu (arg: ders adı, boşsa tüm dersler)"),
         JOB_STATUS("job_status", "devredilen işin durumu (arg: işin adından bir parça, boşsa en son iş)"),
-        COUNTDOWN("countdown", "geri sayım (arg: yyyy-MM-dd tarih)");
+        COUNTDOWN("countdown", "geri sayım (arg: yyyy-MM-dd tarih)"),
+        SPEND("spend", "harcama kutusu: bildirimlere göre toplam harcama (arg: bugun, hafta, ay ya da gecen_ay; boşsa ay)");
 
         companion object {
             fun of(key: String): Source? = values().firstOrNull { it.key == key.trim().lowercase() }

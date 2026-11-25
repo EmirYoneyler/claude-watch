@@ -5,15 +5,12 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Harcama defteri para verisidir: yedeğe girmez -->
+        <exclude domain="file" path="spend.json" />
+        <exclude domain="file" path="spend.json.tmp" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="spend.json" />
+        <exclude domain="file" path="spend.json.tmp" />
     </device-transfer>
-    -->
 </data-extraction-rules>

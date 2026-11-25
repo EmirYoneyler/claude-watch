@@ -61,6 +61,9 @@ object Briefing {
         val newIdeas = IdeaInbox.ideas().count { it.optString("status") == "new" }
         if (newIdeas > 0) parts += "Fikir Avcısı'nda dinlemediğin $newIdeas fikir var."
 
+        // Haftalık harcama satırı (bildirimlere göre; hata brifingi bozmaz)
+        try { weeklySpendLine(app)?.let { parts += it } } catch (e: Exception) { /* sessiz */ }
+
         // Staj başvuru cevapları (posta bağlıysa; hata brifingi bozmaz). Yalnızca şirket adları söylenir.
         try { com.emir.watchbttest.tools.StajReplies.briefingLine(app)?.let { parts += it } } catch (e: Exception) { /* sessiz */ }
 
@@ -70,6 +73,22 @@ object Briefing {
         val month = Usage.total { Usage.isThisMonth(it) }.cost()
         parts += "Dün ${Usage.cents(spent)} harcandı, bu ay ${Usage.cents(month)}."
         return parts.joinToString(" ")
+    }
+
+    /** "Son 7 günde 1.840 TL, en çok yemek; önceki haftadan %20 fazla (bildirimlere göre)." Kayıt yoksa null. */
+    internal fun weeklySpendLine(app: Context, now: Long = System.currentTimeMillis()): String? {
+        val items = com.emir.watchbttest.notifications.SpendStore.get(app).all()
+        val week = 7 * 86_400_000L
+        val cur = com.emir.watchbttest.notifications.SpendReport.summarize(items, now - week, now + 1)
+        if (cur.count == 0) return null
+        val prev = com.emir.watchbttest.notifications.SpendReport.summarize(items, now - 2 * week, now - week)
+        val sb = StringBuilder("Son 7 günde ${com.emir.watchbttest.notifications.SpendParser.formatTl(cur.totalKurus)} TL")
+        cur.byCategory.firstOrNull()?.takeIf { cur.byCategory.size > 1 }?.let { sb.append(", en çok ${it.first}") }
+        if (prev.totalKurus > 0) {
+            val pct = Math.round((cur.totalKurus - prev.totalKurus) * 100.0 / prev.totalKurus).toInt()
+            sb.append(when { pct > 0 -> "; önceki haftadan %$pct fazla"; pct < 0 -> "; önceki haftadan %${-pct} az"; else -> "; önceki haftayla aynı" })
+        }
+        return sb.append(" (bildirimlere göre).").toString()
     }
 
     /** Saate ve bildirime gönderir. */
