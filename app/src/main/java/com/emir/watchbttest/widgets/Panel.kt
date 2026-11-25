@@ -87,6 +87,7 @@ object Panel {
             PanelStore.Source.WEATHER -> weather(row.arg)
             PanelStore.Source.STUDY_DUE -> studyDue(app, row.arg)
             PanelStore.Source.JOB_STATUS -> jobStatus(IdeaInbox.prs(), row.arg)
+            PanelStore.Source.SPEND -> spendLine(app, row.arg, now)
         }
     } catch (e: Exception) {
         AppLog.log("Pano satırı okunamadı (${row.source.key}): ${e.message}")
@@ -163,6 +164,17 @@ object Panel {
         // "<yer> şu an: 12°C, hissedilen 10°C, açık, rüzgar ..." -> "12°C, hissedilen 10°C, açık"
         val seg = text.substringAfter("şu an: ", "").substringBefore(", rüzgar")
         return seg.ifBlank { "okunamadı" }
+    }
+
+    /** Harcama kutusu: "1.840 TL (bu hafta)". Yalnızca toplam; veri telefondan çıkmaz. */
+    private fun spendLine(app: Context, arg: String, now: Long): String {
+        val p = com.emir.watchbttest.notifications.SpendReport.Period.of(arg) ?: com.emir.watchbttest.notifications.SpendReport.Period.MONTH
+        val (from, to) = com.emir.watchbttest.notifications.SpendReport.range(p, now)
+        val s = com.emir.watchbttest.notifications.SpendReport.summarize(
+            com.emir.watchbttest.notifications.SpendStore.get(app).all(), from, to
+        )
+        if (s.count == 0) return "kayıt yok (${p.label})"
+        return "${com.emir.watchbttest.notifications.SpendParser.formatTl(s.totalKurus)} TL (${p.label})"
     }
 
     private fun studyDue(app: Context, course: String): String {

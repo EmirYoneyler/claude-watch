@@ -6,6 +6,9 @@ import android.provider.Settings
 import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
+import com.emir.watchbttest.notifications.SpendParser
+import com.emir.watchbttest.notifications.SpendReport
+import com.emir.watchbttest.notifications.SpendStore
 import com.emir.watchbttest.tools.MemoryTool
 import com.emir.watchbttest.tools.Study
 import com.emir.watchbttest.tools.ToolRegistry
@@ -49,6 +52,11 @@ class SkillsActivity : Page() {
         "Bildirimler" to listOf(
             Skill("kacirdiklarim", "Ne kaçırdım?", "Son iki saatte ne kaçırdım?"),
             Skill("bildirim_ara", "Bildirimlerde ara", "Annemden mesaj geldi mi?")
+        ),
+        "Harcama defteri" to listOf(
+            Skill("harcama_ozeti", "Harcama özeti", "Bu ay ne harcadım?", "Banka bildirimlerinden: tutar, işyeri, kategori telefonda tutulur; Claude'a yalnızca toplamlar gider. Ana ekran → Harcama defteri."),
+            Skill("abonelikler", "Abonelikler", "Hangi aboneliklerim var?", "Aynı yerden aylık tekrar eden çekimler."),
+            Skill("panel_add_row", "Harcama kutusu", "Panoya harcama kutusu ekle", "Ana ekran panosunda bu haftanın/ayın toplamı.")
         ),
         "Hafıza" to listOf(
             Skill("remember", "Hatırla", "Şunu hatırla: vizem 12 Aralık'ta"),
@@ -307,6 +315,7 @@ class PanelActivity : Page() {
                 "weather" -> "Yer (boşsa İstanbul)"
                 "study_due" -> "Ders adı (boşsa hepsi)"
                 "job_status" -> "İşin adından bir parça (boşsa son iş)"
+                "spend" -> "Dönem: bugun, hafta, ay ya da gecen_ay (boşsa ay)"
                 else -> "Boş bırak"
             }
         }
@@ -569,5 +578,71 @@ class KeyboardActivity : Page() {
         c.heading("$no. $title" + if (done) "  ✓" else "")
         c.body(help)
         if (!done) actions(c, button to action)
+    }
+}
+
+/**
+ * Harcama defteri: banka/kart bildirimlerinden çıkan harcamalar (yalnızca tutar, işyeri, kategori).
+ * Okunur, tek tek ya da hepsi silinir. Veri telefonda kalır; yedeğe girmez; Claude'a yalnızca toplamlar gider.
+ */
+class SpendActivity : Page() {
+
+    override val pageTitle = "Harcama defteri"
+    private var tab = 0
+
+    override fun onResume() {
+        super.onResume()
+        rerender() // bildirim erişimi ayarından dönünce durum değişmiş olabilir
+    }
+
+    private fun hasAccess(): Boolean =
+        Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+
+    override fun render() {
+        val store = SpendStore.get(this)
+        val items = store.all()
+        val now = System.currentTimeMillis()
+        val periods = SpendReport.Period.values()
+        setSubtitle("Bildirimlere göre · telefonda kalır")
+
+        tabs(periods.map { it.label.replaceFirstChar { c -> c.uppercase() } }, tab) { tab = it }
+        val (from, to) = SpendReport.range(periods[tab], now)
+        val s = SpendReport.summarize(items, from, to)
+        val top = card(stroke = Palette.ACCENT)
+        top.heading("${SpendParser.formatTl(s.totalKurus)} TL")
+        top.meta("${s.count} harcama · ${periods[tab].label}")
+        s.byCategory.forEach { (cat, k) -> top.body("$cat: ${SpendParser.formatTl(k)} TL") }
+        if (s.count == 0) top.body("Bu dönemde kayıt yok.")
+
+        val subs = SpendReport.subscriptions(items)
+        if (subs.isNotEmpty()) {
+            section("Abonelikler", "Aylık tekrar eden çekimler")
+            val c = card()
+            subs.take(10).forEach { c.body("${it.merchant}: ~${SpendParser.formatTl(it.kurus)} TL (${it.months} ay)") }
+        }
+
+        section("Nasıl çalışır", if (hasAccess()) "Bildirim erişimi açık" else "Bildirim erişimi kapalı")
+        val how = card(stroke = if (hasAccess()) null else Palette.WARN)
+        how.body("Banka/kart uygulamasından harcama bildirimi gelince tutar, işyeri ve kategori buraya yazılır. " +
+            "Bildirimin ham metni saklanmaz ve Claude'a gitmez; Claude'a yalnızca toplamlar gider. " +
+            "Nakit ya da bildirimi kapalı harcamalar eksik kalır.\n\n" +
+            "Okunan uygulamalar: " + SpendParser.BANK_PACKAGES.values.joinToString() +
+            ".\nKontrol et: bildirim kalıpları ve paket adları gerçek bildirimlerle denenmedi; tutar ya da işyeri yanlış çıkarsa söyle, kuralı düzeltelim.\n\n" +
+            "Sorular: \"Bu ay ne harcadım?\", \"Hangi aboneliklerim var?\". Panoya: \"panoya harcama kutusu ekle\" (Pano sayfasında da satır eklenir).")
+        actions(how, "Erişim ayarı" to {
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            catch (e: Exception) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+        })
+
+        section("Kayıtlar", "${items.size} harcama")
+        if (items.isEmpty()) { empty("Henüz kayıtlı harcama yok."); return }
+        items.take(100).forEach { e ->
+            val c = card()
+            c.meta("${e.bank}  ·  ${date(e.time)}  ·  ${e.category}")
+            c.heading("${SpendParser.formatTl(e.kurus)} TL  ·  ${e.merchant}")
+            actions(c, "Sil" to { confirm("Kayıt silinsin mi?", "${SpendParser.formatTl(e.kurus)} TL · ${e.merchant}", "Sil") { store.remove(e); rerender() } })
+        }
+        val all = card()
+        actions(all, "Hepsini sil" to { confirm("Bütün harcama kayıtları silinsin mi?", "Bu geri alınamaz.", "Hepsini sil") { store.clear(); rerender() } })
     }
 }

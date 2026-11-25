@@ -6,8 +6,7 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Harcama defteri para verisidir: yedeğe girmez -->
+    <exclude domain="file" path="spend.json" />
+    <exclude domain="file" path="spend.json.tmp" />
 </full-backup-content>
