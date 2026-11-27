@@ -33,7 +33,7 @@ class MemoryActivity : Page() {
         tabs(listOf("Bilgiler", "Notlar", "Rüyalar", "Dosyalar"), tab) { tab = it }
         when (tab) {
             0 -> renderFacts(facts)
-            1 -> { renderNotes(notes); renderLearned() }
+            1 -> { renderNotes(notes); renderLearned(); renderLessons() }
             2 -> renderDreams()
             else -> renderFiles()
         }
@@ -88,6 +88,23 @@ class MemoryActivity : Page() {
         learned.reversed().forEach { l ->
             val c = card()
             if (l.startsWith("[")) { c.meta(l.substringAfter('[').substringBefore(']')); c.body(l.substringAfter("] ")) } else c.body(l)
+        }
+    }
+
+    private fun renderLessons() {
+        val lessons = Memory.lessons()
+        if (lessons.isEmpty()) return
+        section("Devrettiğin işlerden dersler", "Biten bir işi anlatırken sorulan \"kod neden böyle yazıldı\" sorusu, cevabın ve çıkan ders.")
+        lessons.reversed().forEach { o ->
+            val c = card()
+            c.meta(listOf(date(o.optLong("t")), o.optString("job")).filter { it.isNotBlank() }.joinToString("  ·  "))
+            c.body("Soru: ${o.optString("q")}\nCevabın: ${o.optString("a")}\nDers: ${o.optString("l")}")
+            actions(c, "Sil" to {
+                confirm("Ders silinsin mi?", o.optString("l"), "Sil") {
+                    Memory.removeLesson(o.optLong("t"))
+                    rerender()
+                }
+            })
         }
     }
 

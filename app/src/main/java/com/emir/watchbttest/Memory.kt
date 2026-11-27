@@ -20,6 +20,7 @@ object Memory {
     private const val MAX_NOTES = 25
     private const val MAX_FACTS = 40
     private const val MAX_LEARNED = 30
+    private const val MAX_LESSONS = 30
     private lateinit var prefs: SharedPreferences
     private val fmt = SimpleDateFormat("d MMM HH:mm", Locale("tr", "TR"))
     private val ready get() = ::prefs.isInitialized
@@ -63,6 +64,32 @@ object Memory {
     }
 
     private val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+    // ---------- Devredilen işlerden dersler ----------
+
+    /** Bir devredilen işin "neden böyle yazıldı" sorusu, Emir'in cevabı ve çıkan ders. */
+    fun addLesson(job: String, question: String, answer: String, lesson: String) = synchronized(this) {
+        if (!ready) return@synchronized
+        val o = JSONObject().put("t", System.currentTimeMillis()).put("job", job.take(80))
+            .put("q", question.take(300)).put("a", answer.take(400)).put("l", lesson.take(300))
+        val arr = JSONArray(prefs.getString("lessons", "[]"))
+        val all = List(arr.length()) { arr.getJSONObject(it) } + o
+        prefs.edit().putString("lessons", JSONArray(all.takeLast(MAX_LESSONS)).toString()).apply()
+    }
+
+    /** Dersler, eskiden yeniye. */
+    @Synchronized
+    fun lessons(): List<JSONObject> {
+        if (!ready) return emptyList()
+        val arr = JSONArray(prefs.getString("lessons", "[]"))
+        return List(arr.length()) { arr.getJSONObject(it) }
+    }
+
+    @Synchronized
+    fun removeLesson(time: Long) {
+        if (!ready) return
+        prefs.edit().putString("lessons", JSONArray(lessons().filter { it.optLong("t") != time }).toString()).apply()
+    }
 
     /** Bir haftadan eski, henüz tekrar sorulmamış bir madde varsa tekrar sorusu için verir. */
     private fun dueReview(): String? {
@@ -144,6 +171,10 @@ object Memory {
                 sb.append("Görüşmenin uygun bir yerinde bir kez haftalık tekrar sorusu sor: '$it' işiyle ilgili tek soru; " +
                     "sorduktan sonra mark_review_asked aracını çağır. ")
             }
+        }
+        val lessons = lessons().takeLast(3)
+        if (lessons.isNotEmpty()) {
+            sb.append("Devrettiği işlerden çıkardığınız dersler: ").append(lessons.joinToString(" | ") { it.optString("l") }).append(". ")
         }
         IdeaInbox.lastMissedNote()?.let { sb.append("Cevapsız arama: ").append(it).append(". ") }
         Dream.takeMorningNote()?.let {
