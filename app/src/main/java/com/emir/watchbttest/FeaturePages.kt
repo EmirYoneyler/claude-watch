@@ -84,6 +84,7 @@ class SkillsActivity : Page() {
             Skill("delegate_task", "İşi devret (kod yaz)", "claude-watch'a karanlık tema ekle, PR aç", "GitHub'da Claude Code çalışır; bitince seni arar."),
             Skill("get_pull_requests", "İşlerin durumu", "İşim bitti mi?"),
             Skill("explain_job", "İşi anlat", "Son işte ne yaptın, anlat"),
+            Skill("save_job_lesson", "İşten ders çıkar", "", "İşi anlatırken \"kod neden böyle yazıldı\" diye sorar; cevabın ve çıkan ders ana ekran → Hafıza → Notlar'da durur."),
             Skill("open_file_part", "Dosya parçasını göster", "O değişikliği ekranda aç", "Yazışma ekranında ilgili kod parçası açılır."),
             Skill("answer_job", "Takılan işe cevap", "", "İş bir soru sorarsa Claude arar; cevabınla iş devam eder."),
             Skill("merge_pull_request", "PR birleştir", "Tamam, birleştir"),

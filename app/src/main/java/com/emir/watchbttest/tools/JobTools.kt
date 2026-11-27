@@ -20,7 +20,10 @@ object JobTour {
 
     class FileChange(val name: String, val status: String, val additions: Int, val deletions: Int, val patch: String)
 
-    class Tour(val key: String, val title: String, val narration: String, val question: String, val files: List<FileChange>)
+    class Tour(
+        val key: String, val title: String, val narration: String, val question: String,
+        val whyQuestion: String, val files: List<FileChange>
+    )
 
     private val tours = HashMap<String, Tour>()
 
@@ -40,6 +43,8 @@ object JobTour {
             "nelere dikkat edilmesi gerektiğini anlat. Madde işareti, kod, markdown, emoji kullanma; dosya adlarını " +
             "sadece adıyla söyle.\n" +
             "SORU: tek bir anlama sorusu; 'sence bu değişiklik neden gerekliydi?' anlamında, değişikliğe özgü olsun.\n" +
+            "NEDEN: tek bir soru; yazılan kodun BELİRLİ bir yerinin neden o şekilde yazıldığını Emir'e sor (ör. 'X'i neden Y " +
+            "yerine Z ile yaptık, sence?'). Değişiklikte gerçekten görünen bir tercihe dayansın; görünmüyorsa 'yok' yaz.\n" +
             "Verilmeyen şeyi uydurma; emin olmadığın yeri 'belli değil' diye belirt."
 
     fun get(repo: String, pr: Int): Tour? = synchronized(this) { tours["$repo#$pr"] }
@@ -76,9 +81,10 @@ object JobTour {
 
         val out = claude.complete(Config.MEMORY_MODEL, SYSTEM, sb.toString(), 900)
         val narration = out.substringAfter("ANLATIM:", out).substringBefore("SORU:").trim()
-        val question = out.substringAfter("SORU:", "").trim()
+        val question = out.substringAfter("SORU:", "").substringBefore("NEDEN:").trim()
             .ifBlank { "Sence bu değişiklik neden gerekliydi?" }
-        val tour = Tour("$repo#$pr", job.optString("title"), narration, question, files)
+        val why = out.substringAfter("NEDEN:", "").trim().takeUnless { it.isBlank() || it.lowercase().startsWith("yok") } ?: ""
+        val tour = Tour("$repo#$pr", job.optString("title"), narration, question, why, files)
         synchronized(this) { tours[tour.key] = tour }
         return tour to ""
     }
@@ -130,7 +136,14 @@ class ExplainJobTool(private val claude: () -> ClaudeClient) : AssistantTool {
             "cümleyle tamamla (azarlama). Emir 'şunu aç' derse open_file_part kullan. 4) Emir anladıktan sonra 'Birleştireyim " +
             "mi?' diye sor; evet derse merge_pull_request (repo=${job.optString("repo")}, pr_number=${job.optInt("pr_number")}). " +
             "Anlamadıysa birleştirme önermeden önce ayrıntıyı anlat.\n" +
+            (if (tour.whyQuestion.isBlank()) "" else
+                "NEDEN SORUSU (3. adımdan önce, yalnızca bir kez): 'Bir şey daha sorayım' de ve NEDEN sorusunu sor; Emir " +
+                    "'atla' ya da 'bilmiyorum' derse zorlama, save_job_lesson çağırma. Cevap verirse kodun gerçek nedenini " +
+                    "anlatıma göre bir cümleyle söyle, sonra save_job_lesson aracını çağır (job_id=${job.optString("id")}, " +
+                    "question=sorduğun soru, answer=Emir'in cevabı, lesson=bu işten çıkan tek cümlelik ders). Dersi uydurma; " +
+                    "emin değilsen lesson'a 'kontrol et' yaz.\n") +
             "ANLATIM: ${tour.narration}\nSORU: ${tour.question}\n" +
+            (if (tour.whyQuestion.isBlank()) "" else "NEDEN: ${tour.whyQuestion}\n") +
             "Dokunulan dosyalar: ${tour.files.take(15).joinToString { it.name.substringAfterLast('/') }}"
     }
 }
@@ -174,5 +187,32 @@ class MarkReviewAskedTool : AssistantTool {
     override fun run(input: JSONObject): String {
         Memory.reviewAsked()
         return "Kaydedildi."
+    }
+}
+
+/** Devredilen işin kodunun "neden böyle yazıldı" sorusuna Emir'in cevabını ve çıkan dersi kaydeder. */
+class SaveJobLessonTool : AssistantTool {
+    override val name = "save_job_lesson"
+    override val description =
+        "explain_job turunda sorulan 'kod neden böyle yazıldı' sorusunu, Emir'in cevabını ve bu işten çıkan dersi telefona " +
+            "kaydeder. Ders, ana ekran → Hafıza → Notlar sekmesinde 'Devrettiğin işlerden dersler' bölümünde okunur ve silinir; " +
+            "sonraki görüşmelerde hatırlanır. Emir cevap vermediyse (atla/bilmiyorum) çağırma."
+    override val inputSchema = objectSchema(
+        "job_id" to stringProp("İş kimliği (ör. job-123); boş olabilir"),
+        "question" to stringProp("Emir'e sorulan soru"),
+        "answer" to stringProp("Emir'in cevabı, kısa"),
+        "lesson" to stringProp("Bu işten çıkan tek cümlelik ders"),
+        required = listOf("question", "answer", "lesson")
+    )
+
+    override fun run(input: JSONObject): String {
+        val q = input.optString("question").trim()
+        val a = input.optString("answer").trim()
+        val l = input.optString("lesson").trim()
+        if (q.isEmpty() || a.isEmpty() || l.isEmpty()) return "Soru, cevap ve ders boş olamaz; kaydedilmedi."
+        val id = input.optString("job_id").trim()
+        val title = if (id.isEmpty()) "" else IdeaInbox.prs().lastOrNull { it.optString("id") == id }?.optString("title").orEmpty()
+        Memory.addLesson(title, q, a, l)
+        return "Ders kaydedildi. Emir'e kısaca söyle; Hafıza sayfasında görebileceğini belirt."
     }
 }
