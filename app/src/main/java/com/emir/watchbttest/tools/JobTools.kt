@@ -216,3 +216,151 @@ class SaveJobLessonTool : AssistantTool {
         return "Ders kaydedildi. Emir'e kısaca söyle; Hafıza sayfasında görebileceğini belirt."
     }
 }
+
+/**
+ * Süren işe araya girme (issue 46). Ajan tarafı idea-scout'ta (agent.yml + solver/steer_hook.py):
+ * iş başlarken `steer/<run_id>` dalı açılır; o dalda
+ *  - inbox/running/<run_id>.json : başlık, başlangıç, son 3 adım (kanca sık olmayan aralıklarla yazar)
+ *  - inbox/steer/<run_id>.txt    : telefondan eklenen notlar, satır satır ("DUR" satırı işi bitirtir)
+ * Notlar main'e değil bu dala yazılır (her not bir main commit'i olmasın). Not yalnızca bu telefondaki token'la yazılır.
+ * Şimdilik yalnızca araştırma işlerinde açık: dal ve running dosyasını yalnızca onlar için iş akışı oluşturur.
+ */
+internal object JobSteer {
+    class Run(val id: Long, val title: String, val startedAt: String, val status: String)
+
+    private fun branch(id: Long) = "steer/$id"
+
+    /** Şu an sırada ya da çalışan iş akışı çalışmaları (en yeni önce). */
+    fun activeRuns(): Pair<List<Run>, String> {
+        val r = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/actions/workflows/agent.yml/runs?per_page=10")
+        if (!r.ok) return emptyList<Run>() to "İşler okunamadı (HTTP ${r.code})."
+        val arr = JSONObject(r.body).optJSONArray("workflow_runs") ?: return emptyList<Run>() to ""
+        val runs = (0 until arr.length()).map { arr.getJSONObject(it) }
+            .filter { it.optString("status") in setOf("queued", "in_progress", "waiting", "pending") }
+            .map { Run(it.optLong("id"), it.optString("display_title"), it.optString("run_started_at"), it.optString("status")) }
+        return runs to ""
+    }
+
+    /** running dosyası (ajanın yazdığı durum). Dal ya da dosya yoksa null: bu iş canlı not desteklemiyor / henüz başlamadı. */
+    fun runningInfo(id: Long): JSONObject? {
+        val r = GitHub.request("GET", "/repos/${Config.SCOUT_REPO}/contents/inbox/running/$id.json?ref=${branch(id)}", raw = true)
+        if (!r.ok) return null
+        return try { JSONObject(r.body) } catch (e: Exception) { null }
+    }
+
+    /** Hedef işi seçer: verilen run_id, yoksa tek süren iş; birden çok varsa null + açıklama. */
+    fun pick(runId: Long, runs: List<Run>): Pair<Run?, String> {
+        if (runs.isEmpty()) return null to "Şu an çalışan bir iş yok."
+        if (runId > 0) return (runs.firstOrNull { it.id == runId } ?: return null to "Bu kimlikte süren iş yok.") to ""
+        if (runs.size == 1) return runs[0] to ""
+        return null to "Birden çok iş sürüyor: " + runs.joinToString("; ") { "${it.title.ifBlank { "adsız" }} (run_id=${it.id})" } +
+            ". Emir'e hangisi olduğunu sor."
+    }
+
+    /** Steer dosyasına tek satır ekler. Başarısızsa hata metni döner, başarılıysa null. */
+    fun appendNote(id: Long, text: String): String? {
+        val line = text.replace(Regex("[\\r\\n]+"), " ").trim().take(300)
+        if (line.isEmpty()) return "Not boş."
+        val path = "/repos/${Config.SCOUT_REPO}/contents/inbox/steer/$id.txt"
+        repeat(2) {
+            val cur = GitHub.request("GET", "$path?ref=${branch(id)}")
+            var old = ""
+            var sha: String? = null
+            if (cur.ok) {
+                val o = JSONObject(cur.body)
+                sha = o.optString("sha")
+                old = String(android.util.Base64.decode(o.optString("content").replace("\n", ""), android.util.Base64.DEFAULT), Charsets.UTF_8)
+            } else if (cur.code != 404) return "Not dosyası okunamadı (HTTP ${cur.code})."
+            val body = JSONObject().put("message", "not: $id").put("branch", branch(id))
+                .put("content", android.util.Base64.encodeToString((old + line + "\n").toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP))
+            if (sha != null) body.put("sha", sha)
+            val put = GitHub.request("PUT", path, body.toString())
+            if (put.ok) return null
+            if (put.code != 409 && put.code != 422) return "Not yazılamadı (HTTP ${put.code})."
+            // Başka biri aynı anda yazdıysa (sha çakışması) bir kez daha dene.
+        }
+        return "Not yazılamadı, çakışma oldu; biraz sonra tekrar dene."
+    }
+
+    const val UNSUPPORTED = "Bu iş canlı not desteklemiyor (şimdilik yalnızca araştırma işlerinde açık) ya da henüz başlamadı. " +
+        "Emir isterse işi cancel_task ile durdurup yeni ayrıntılarla delegate_task'la yeniden başlat."
+}
+
+/** "İş ne durumda?": süren işler ve ajanın son adımları. */
+class JobStatusTool : AssistantTool {
+    override val name = "job_status"
+    override val description =
+        "Şu an arka planda süren (bitmemiş) Claude Code işlerini ve ajanın son 3 adımını söyler. Emir 'iş ne durumda?', " +
+            "'ne yapıyor?', 'bitti mi?' (iş hâlâ sürüyorsa) dediğinde kullan. Bitmiş işler için get_pull_requests. " +
+            "Son adımlar yalnızca araştırma işlerinde görünür; adımlar yaklaşık 1-2 dakika gecikmeli olabilir."
+    override val inputSchema = objectSchema()
+
+    override fun run(input: JSONObject): String {
+        val (runs, err) = JobSteer.activeRuns()
+        if (err.isNotEmpty()) return err
+        if (runs.isEmpty()) return "Şu an çalışan bir iş yok. Biten işler için get_pull_requests'e bak."
+        return runs.joinToString("\n") { r ->
+            val info = JobSteer.runningInfo(r.id)
+            val steps = info?.optJSONArray("steps")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+            val head = "${r.title.ifBlank { "Adsız iş" }} (run_id=${r.id}, ${if (r.status == "queued") "sırada" else "çalışıyor"})"
+            head + when {
+                info == null -> " — bu iş canlı adım göstermiyor ya da henüz başlamadı."
+                steps.isEmpty() -> " — henüz adım bilgisi yok."
+                else -> " — son adımlar: " + steps.joinToString("; ") +
+                    (info.optString("updated").takeIf { it.isNotBlank() }?.let { " (güncelleme: $it)" } ?: "")
+            }
+        } + "\nEmir'e kısaca, sade söyle; 'şunu da ekle' derse job_note, 'dur' derse job_stop."
+    }
+}
+
+/** "O işe şunu da ekle": süren işe not bırakır; ajan bir sonraki adımından sonra okur. */
+class JobNoteTool : AssistantTool {
+    override val name = "job_note"
+    override val description =
+        "Süren arka plan işine (araştırma işleri) not ekler; ajan bir sonraki adımlarında (yaklaşık 1-2 dakika içinde) notu " +
+            "okuyup işe katar ve bitince özetinde 'Şu notunu aldım: …' der. Emir 'o işe şunu da ekle', 'ayrıca şuna da bak', " +
+            "'şunu unutma' dediğinde kullan; Reflex'e değil buraya gelir. Notu Emir'in söylediği gibi, kısa yaz; kendinden " +
+            "talimat ekleme. İş bitmişse ya da kod işiyse çalışmaz."
+    override val inputSchema = objectSchema(
+        "note" to stringProp("Emir'in işe eklemek istediği not (tek ya da iki cümle)"),
+        "run_id" to intProp("Süren işin run_id'si (job_status'ta yazar); tek iş sürüyorsa boş bırak"),
+        required = listOf("note")
+    )
+
+    override fun run(input: JSONObject): String {
+        val note = input.optString("note").trim()
+        if (note.isEmpty()) return "Not boş; Emir'e ne eklemek istediğini sor."
+        val (runs, err) = JobSteer.activeRuns()
+        if (err.isNotEmpty()) return err
+        val (run, why) = JobSteer.pick(input.optLong("run_id", 0), runs)
+        if (run == null) return why
+        if (JobSteer.runningInfo(run.id) == null) return JobSteer.UNSUPPORTED
+        JobSteer.appendNote(run.id, note)?.let { return it }
+        AppLog.log("İşe not eklendi (${run.id}): ${note.take(60)}")
+        return "Not '${run.title.ifBlank { "iş" }}' işine bırakıldı. Ajan yaklaşık 1-2 dakika içinde okur; iş bitince özetinde " +
+            "'Şu notunu aldım' diye yazar. Emir'e bunu kısaca söyle."
+    }
+}
+
+/** "Dur": süren işe DUR notu bırakır; ajan o noktada durup elindekini özetler. */
+class JobStopTool : AssistantTool {
+    override val name = "job_stop"
+    override val description =
+        "Süren araştırma işini nazikçe durdurur: ajan o ana kadar bulduklarını özetleyip bitirir (yarım rapor kalabilir). " +
+            "Emir 'o işi dur', 'yanlış yöne gidiyor, bitir' dediğinde kullan. Hiç sonuç istemiyorsa cancel_task."
+    override val inputSchema = objectSchema("run_id" to intProp("Süren işin run_id'si; tek iş sürüyorsa boş bırak"))
+    override val needsConfirmation = true
+    override fun confirmationQuestion(input: JSONObject) = "Süren işi durdurup elindekini özetletiyorum. Onaylıyor musun?"
+
+    override fun run(input: JSONObject): String {
+        val (runs, err) = JobSteer.activeRuns()
+        if (err.isNotEmpty()) return err
+        val (run, why) = JobSteer.pick(input.optLong("run_id", 0), runs)
+        if (run == null) return why
+        if (JobSteer.runningInfo(run.id) == null) return JobSteer.UNSUPPORTED
+        JobSteer.appendNote(run.id, "DUR")?.let { return it }
+        AppLog.log("İş durdurma notu bırakıldı (${run.id})")
+        return "Durdurma notu bırakıldı. Ajan bir sonraki adımından sonra okuyup elindekini özetleyerek bitirir (1-2 dakika). " +
+            "Sonuç gelince telefon arar. Emir'e bunu söyle."
+    }
+}
