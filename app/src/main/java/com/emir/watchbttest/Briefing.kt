@@ -67,6 +67,9 @@ object Briefing {
         // Staj başvuru cevapları (posta bağlıysa; hata brifingi bozmaz). Yalnızca şirket adları söylenir.
         try { com.emir.watchbttest.tools.StajReplies.briefingLine(app)?.let { parts += it } } catch (e: Exception) { /* sessiz */ }
 
+        // Zamanlı ellerin son sonucu (hata brifingi bozmaz)
+        try { parts += com.emir.watchbttest.hands.Hands.store(app).briefingLines() } catch (e: Exception) { /* sessiz */ }
+
         val y = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
         val yDay = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(y.time)
         val spent = Usage.total { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it)) == yDay }.cost()
@@ -93,6 +96,8 @@ object Briefing {
 
     /** Saate ve bildirime gönderir. */
     fun deliver(context: Context): String {
+        // Zamanı gelmiş zamanlı elleri önce çalıştır ki sonuçları brifinge girsin
+        try { com.emir.watchbttest.hands.Hands.runDue(context.applicationContext) } catch (e: Exception) { AppLog.log("Eller brifing öncesi çalışmadı: ${e.message}") }
         val text = build(context)
         val p = prefs(context)
         val hist = try { org.json.JSONArray(p.getString("history", "[]")) } catch (e: Exception) { org.json.JSONArray() }

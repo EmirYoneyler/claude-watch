@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- JavaScriptEngine (Jarvis'in elleri) minSdk 26 ister; uygulama 24'te de açılsın diye zorlanır.
+         Eski cihazda AndroidJsEngine.isSupported() false döner ve eller çalışmaz. -->
+    <uses-sdk tools:overrideLibrary="androidx.javascriptengine" />
 
     <!-- Ses: saatin mikrofonu/hoparlörü ve Bluetooth -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -179,6 +184,11 @@
             android:name=".SpendActivity"
             android:exported="false"
             android:label="Harcama defteri" />
+
+        <activity
+            android:name=".HandsActivity"
+            android:exported="false"
+            android:label="Ellerim" />
 
         <activity
             android:name=".InternshipsActivity"

@@ -14,6 +14,9 @@ import com.emir.watchbttest.tools.Study
 import com.emir.watchbttest.tools.ToolRegistry
 import com.emir.watchbttest.ui.Page
 import com.emir.watchbttest.ui.Palette
+import com.emir.watchbttest.hands.HandExamples
+import com.emir.watchbttest.hands.HandStore
+import com.emir.watchbttest.hands.Hands
 import com.emir.watchbttest.usage.FeatureLog
 import com.emir.watchbttest.widgets.Panel
 import com.emir.watchbttest.widgets.PanelStore
@@ -107,6 +110,13 @@ class SkillsActivity : Page() {
             Skill("panel_add_row", "Satır ekle", "Panoya Ankara'nın havasını ekle"),
             Skill("panel_clear", "Panoyu temizle", "Panomu temizle")
         ),
+        "Ellerim (Jarvis kendi yeteneğini yazar)" to listOf(
+            Skill("hand_create", "Yeni el yaz", "Altın ve eurodaki fiyatı panelde göster", "Jarvis küçük bir JavaScript eli yazar, ne yaptığını sesle okuyup onay ister, onaylarsan hemen çalıştırır; APK beklemez. Ana ekran → Ellerim sayfasında kodu, izinli siteleri ve son hatayı görürsün."),
+            Skill("hand_create", "Okul sayfası eli", "Okulun yemekhane menüsünü her sabah söyle", "Jarvis sayfanın adresini sorar, eli yazar; menü sabah brifingine girer. Site değişince el hata verir, Ellerim'de kırmızı görünür; \"şu eli onar\" de."),
+            Skill("hand_run", "Eli çalıştır", "Okulun yemekhane elini çalıştır"),
+            Skill("hand_list", "Ellerimi say", "Hangi ellerim var?"),
+            Skill("hand_delete", "Eli sil", "Altın elini sil", "Ellerim sayfasından da silinir; \"geri al\" eli geri getirir.")
+        ),
         "Geri al" to listOf(
             Skill("undo_last", "Son yaptığını geri al", "Jarvis, son yaptığını geri al", "Takvim, not dosyaları, pano ve henüz başlamamış devredilen iş geri alınır. Ana ekran → Jarvis'in yaptıkları sayfasında her satırda Geri al düğmesi var."),
             Skill("changes_today", "Bugün neyi değiştirdin", "Bugün takvimde neyi değiştirdin?", "Kayıtlar 7 gün tutulur.")
@@ -132,7 +142,7 @@ class SkillsActivity : Page() {
         setSubtitle("${tools.size} araç · örneğe dokun, yazışmada dene")
 
         // Tanımı burada olmayan (arka plan işinin yeni eklediği) araçlar en üstte
-        val fresh = tools.filter { it.name !in known }
+        val fresh = tools.filter { it.name !in known && !it.name.startsWith(HandStore.TOOL_PREFIX) }
         if (fresh.isNotEmpty()) {
             section("Yeni eklenenler", "Son işlerin eklediği, henüz bu sayfada örneği olmayan yetenekler.")
             fresh.forEach { t ->
@@ -648,5 +658,95 @@ class SpendActivity : Page() {
         }
         val all = card()
         actions(all, "Hepsini sil" to { confirm("Bütün harcama kayıtları silinsin mi?", "Bu geri alınamaz.", "Hepsini sil") { store.clear(); rerender() } })
+    }
+}
+
+
+/** Ellerim: Jarvis'in kendi yazdığı JavaScript yetenekleri (kod, izinli siteler, son çalışma ve hata). */
+class HandsActivity : Page() {
+
+    override val pageTitle = "Ellerim"
+
+    override fun onResume() {
+        super.onResume()
+        rerender()
+    }
+
+    override fun render() {
+        val store = Hands.store(this)
+        val hands = store.list()
+        val bad = store.problems()
+        val supported = Hands.supported()
+        setSubtitle(if (supported) "${hands.size} el · kod ayrı süreçte, yalıtılmış çalışır" else "Bu telefonda JS motoru yok")
+
+        if (!supported) {
+            val c = card(stroke = Palette.BAD)
+            c.heading("Eller bu telefonda çalışmaz")
+            c.body("Telefonun WebView'i JavaScript motorunu (JavaScriptSandbox) desteklemiyor. Play Store'dan 'Android System WebView'i güncelle, sonra bu sayfayı yeniden aç.")
+        }
+
+        val how = card()
+        how.heading("Nasıl çalışır")
+        how.body("Jarvis'e yeni bir şey sor: \"altın ve eurodaki fiyatı panelde göster\" ya da \"okulun yemekhane menüsünü her sabah söyle\". " +
+            "Jarvis küçük bir el (JavaScript) yazar, ne yaptığını sesle okur; sen \"evet\" demeden hiçbir şey kaydedilmez ya da çalışmaz. " +
+            "Değişiklik de aynı onayı ister; \"geri al\" eli eski hâline döndürür.\n\n" +
+            "Bir el yalnızca kendi izinli sitelerinden okuyabilir, panele satır yazabilir ve kendi küçük deposunu kullanabilir. " +
+            "Bildirimlerine, postana, harcamalarına, takvimine erişemez. Her çalışma 5 saniyeyle sınırlıdır.\n\n" +
+            "Kontrol et: bu özellik telefonda henüz denenmedi. Site değişince el hata verir; burada kırmızı görünür, Jarvis'e \"şu eli onar\" de.")
+
+        if (hands.none { it.name == HandExamples.GOLD_NAME }) {
+            val ex = HandExamples.goldAndFx()
+            val c = card(stroke = Palette.ACCENT)
+            c.heading("Hazır örnek: altın ve döviz")
+            c.body(ex.description + ". Yalnızca ${ex.domains.joinToString()} sitesinden okur; kodu kısa, \"Kodu göster\" ile oku.")
+            actions(c,
+                "Kodu göster" to { info(ex.name, ex.code) },
+                "Kur" to { confirm("Bu el kurulsun mu?", "${ex.description}. Okuduğu site: ${ex.domains.joinToString()}. Panele 3 satır yazar.", "Kur") {
+                    try { store.save(ex); runHand(ex) } catch (e: Exception) { toast("Kurulamadı: ${e.message}") }
+                } }
+            )
+        }
+
+        section("Eller", if (hands.isEmpty()) null else "Dokunmadan çalışan hiçbir şey yok; yalnızca zamanlı olanlar kendiliğinden çalışır")
+        if (hands.isEmpty() && bad.isEmpty()) empty("Henüz el yok. Jarvis'e \"altın ve döviz kurunu panelde göster\" de.")
+        hands.forEach { h ->
+            val s = store.state(h.name)
+            val c = card(stroke = if (s.lastRun != 0L && !s.lastOk) Palette.BAD else null)
+            c.heading(h.name)
+            c.body(h.description)
+            c.meta("İzinli siteler: " + h.domains.joinToString().ifEmpty { "yok (internete çıkmaz)" })
+            c.meta(h.schedule?.let { "Her gün $it'ten sonra kendiliğinden çalışır, sonucu sabah brifingine yazar" } ?: "Yalnızca sen ya da Jarvis çağırınca çalışır")
+            when {
+                s.lastRun == 0L -> c.meta("Henüz çalışmadı")
+                s.lastOk -> c.meta("Son çalışma: ${ago(s.lastRun)} · başarılı", Palette.OK)
+                else -> c.meta("Son çalışma: ${ago(s.lastRun)} · HATA: ${s.lastError}", Palette.BAD)
+            }
+            if (s.lastOk && s.lastValue.isNotBlank()) c.body("Son değer: ${s.lastValue.take(300)}")
+            if (s.panel.isNotEmpty()) c.meta("Panelde: " + s.panel.joinToString("; ") { "${it.first}: ${it.second}" })
+            actions(c,
+                "Çalıştır" to { runHand(h) },
+                "Kodu göster" to { info(h.name, h.code) },
+                "Sil" to { confirm("El silinsin mi?", "'${h.name}' ve panel satırları silinir.", "Sil") { store.delete(h.name); com.emir.watchbttest.widgets.Panel.refreshNow(this); rerender() } }
+            )
+            if (s.panel.isNotEmpty()) actions(c, "Panelden kaldır" to { store.clearPanel(h.name); com.emir.watchbttest.widgets.Panel.refreshNow(this); rerender() })
+        }
+        bad.forEach { p ->
+            val c = card(stroke = Palette.WARN)
+            c.heading(p.name)
+            c.meta("Yüklenmedi: ${p.reason}", Palette.WARN)
+            actions(c, "Sil" to { confirm("Bozuk el silinsin mi?", "'${p.name}' dosyaları silinir.", "Sil") { store.delete(p.name); rerender() } })
+        }
+    }
+
+    private fun runHand(h: HandStore.Hand) {
+        toast("${h.name} çalışıyor…")
+        Thread {
+            val r = Hands.run(applicationContext, h, auto = true)
+            main.post {
+                if (isFinishing) return@post
+                toast(if (r.ok) "Bitti: ${r.value.take(60).ifBlank { "tamam" }}" else "Hata: ${r.error.take(80)}")
+                rerender()
+            }
+        }.start()
     }
 }

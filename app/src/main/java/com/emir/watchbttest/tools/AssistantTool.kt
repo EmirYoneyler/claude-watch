@@ -51,7 +51,19 @@ interface AssistantTool {
 }
 
 /** Araçların listesi ve Claude'a gönderilecek tanımları. */
-class ToolRegistry(private val tools: List<AssistantTool>, private val webSearchMaxUses: Int) {
+class ToolRegistry(
+    private val staticTools: List<AssistantTool>,
+    private val webSearchMaxUses: Int,
+    /** Çalışırken değişen araçlar (Jarvis'in elleri); her istekte yeniden sorulur. Sabit araçlarla aynı adlıysa sabit olan kazanır. */
+    private val dynamicTools: () -> List<AssistantTool> = { emptyList() }
+) {
+    private val tools: List<AssistantTool>
+        get() {
+            val dyn = try { dynamicTools() } catch (e: Exception) { emptyList() }
+            if (dyn.isEmpty()) return staticTools
+            val taken = staticTools.map { it.name }.toSet()
+            return staticTools + dyn.filter { it.name !in taken }
+        }
 
     fun find(name: String): AssistantTool? = tools.firstOrNull { it.name == name }
 

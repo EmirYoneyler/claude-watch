@@ -68,7 +68,9 @@ object Panel {
     fun resolveAndSave(app: Context, now: Long = System.currentTimeMillis()): State {
         val spec = store(app).get()
         if (spec.rows.any { it.source == PanelStore.Source.JOB_STATUS }) IdeaInbox.refreshJobsNow()
-        val lines = spec.rows.map { Line(it.label, resolve(app, it, now)) }
+        // Ellerin jarvis.panel ile yazdığı satırlar, pano satırlarının altına eklenir
+        val lines = spec.rows.map { Line(it.label, resolve(app, it, now)) } +
+            com.emir.watchbttest.hands.Hands.store(app).panelLines().map { Line(it.first, it.second) }
         val st = State(spec.title, lines, now)
         stateFile(app).writeText(toJson(st).toString())
         return st

@@ -16,6 +16,9 @@ object FeatureLog {
     /** Refleks katmanının (Claude'a gitmeden cevaplanan komut) sayaç kaydı; araç listesinde görünmez. */
     const val REFLEX = "refleks"
 
+    /** Elin zamanlanmış/sayfadan çalışması (Claude araç olarak çağırınca el_<ad> yazılır); yalnızca sayaç. */
+    const val HAND_AUTO = "el_otomatik"
+
     /** Kayıtlar bu kadar gün tutulur (ekran son 7 günü gösterir; karne için iki haftalık veri kalsın). */
     const val RETENTION_DAYS = 14
     private const val MAX_LINES = 5000
