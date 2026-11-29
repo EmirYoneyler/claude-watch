@@ -63,6 +63,8 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // Jarvis'in "elleri" (küçük JS betikleri) ayrı bir süreçteki yalıtılmış JS motorunda çalışır
+    implementation("androidx.javascriptengine:javascriptengine:1.1.1")
     implementation("com.huawei.hms:wearengine:5.0.1.302")
     // Gmail salt-okunur izni için Google Identity Services AuthorizationClient
     implementation("com.google.android.gms:play-services-auth:21.6.0")

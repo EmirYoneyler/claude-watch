@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         DreamWorker.schedule(this)
         BriefingWorker.schedule(this)
         com.emir.watchbttest.widgets.Panel.schedule(this)
+        com.emir.watchbttest.hands.HandWorker.schedule(this)
         if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) Updater.checkAndInstall(this)
     }
 
@@ -212,6 +213,7 @@ class MainActivity : AppCompatActivity() {
         tile(r6, "⌨️", "Jarvis klavyesi", "Her uygulamada sesle yaz", false) { startActivity(Intent(this, KeyboardActivity::class.java)) }
         val r7 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         tile(r7, "💳", "Harcama defteri", "Bildirimlere göre · sil", false) { startActivity(Intent(this, SpendActivity::class.java)) }
+        tile(r7, "🖐", "Ellerim", "Jarvis'in yazdığı yetenekler", false) { startActivity(Intent(this, HandsActivity::class.java)) }
         grid.addView(r4)
         grid.addView(r5)
         grid.addView(r6)
