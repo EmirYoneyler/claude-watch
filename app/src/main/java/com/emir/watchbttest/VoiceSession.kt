@@ -122,7 +122,7 @@ object VoiceSession {
                     com.emir.watchbttest.tools.AddCourseTool(app) { claude }, com.emir.watchbttest.tools.QuizMeTool(app) { claude },
                     com.emir.watchbttest.tools.AnswerQuestionTool(app) { claude }, com.emir.watchbttest.tools.WeakTopicsTool(app),
                     com.emir.watchbttest.tools.KeyboardTool(), com.emir.watchbttest.tools.PanelSetTool(app), com.emir.watchbttest.tools.PanelAddRowTool(app), com.emir.watchbttest.tools.PanelClearTool(app),
-                    com.emir.watchbttest.tools.SpendSummaryTool(app), com.emir.watchbttest.tools.SubscriptionsTool(app),
+                    com.emir.watchbttest.tools.SpendSummaryTool(app), com.emir.watchbttest.tools.SubscriptionsTool(app), com.emir.watchbttest.tools.MakeDocumentTool(app),
                     com.emir.watchbttest.tools.HandCreateTool(app), com.emir.watchbttest.tools.HandRunTool(app), com.emir.watchbttest.tools.HandListTool(app), com.emir.watchbttest.tools.HandDeleteTool(app),
                     com.emir.watchbttest.tools.UndoLastTool({ journal }, { ToolRegistry.current }), com.emir.watchbttest.tools.ChangesTodayTool({ journal }),
                     EndCallTool { main.post { hangUpAfterTurn = true } }

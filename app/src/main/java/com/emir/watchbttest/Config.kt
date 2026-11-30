@@ -21,6 +21,15 @@ object Config {
     const val PRICE_CACHE_READ = 0.01
     const val PRICE_WEB_SEARCH = 0.01
 
+    /** Belge eli (Excel vb.) modeli; hazır belge becerisi kod çalıştırır, Haiku'dan daha sağlam sonuç verir. */
+    const val DOC_MODEL = "claude-sonnet-5-5"
+    /**
+     * Belge becerisi + kod çalıştırma beta başlığı (Skills ve Files API betadan çıktı, başlıkları gerekmiyor).
+     * Eski belge örneklerindeki başlıklar yalnızca 400/404 gelirse yedek olarak denenir.
+     */
+    const val DOC_BETAS = "code-execution-2025-08-25"
+    const val DOC_BETAS_LEGACY = "code-execution-2025-08-25,skills-2025-10-02,files-api-2025-04-14"
+
     /** Görüşme özetlerini çıkaran ucuz model. */
     const val MEMORY_MODEL = "claude-haiku-5-5"
     /** Hafızada tutulacak son soru-cevap sayısı (maliyeti düşük tutar). */

@@ -17,6 +17,8 @@ object Notifier {
     private const val CH_SERVICE = "claude_service"
     private const val CH_IDEAS = "claude_ideas"
     private const val CH_CALENDAR = "claude_calendar"
+    private const val CH_DOCS = "claude_docs"
+    private var docId = 7000
     private var reminderId = 6000
     private var ideaId = 5000
     private const val ID_REPLY = 4242
@@ -42,6 +44,11 @@ object Notifier {
                 description = "Yaklaşan etkinlikler (saate titreşimli gelir)"
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 400, 200, 400)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_DOCS, "Belgeler", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Jarvis'in hazırladığı Excel gibi dosyalar (aç / paylaş)"
             }
         )
         nm.createNotificationChannel(
@@ -85,6 +92,34 @@ object Notifier {
             NotificationManagerCompat.from(context).notify(4244, n)
         } catch (e: SecurityException) {
             AppLog.log("Bildirim izni yok; kaydedildi bildirimi gösterilemedi.")
+        }
+    }
+
+    /** Hazırlanan belge bildirimi: dokununca dosya açılır, "Paylaş" düğmesi paylaşım menüsünü açar. */
+    fun showDocument(context: Context, title: String, text: String, uri: String, mime: String) {
+        val u = android.net.Uri.parse(uri)
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(u, mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri("", u)
+        val share = Intent.createChooser(send, "Paylaş").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val id = docId++
+        val n = NotificationCompat.Builder(context, CH_DOCS)
+            .setSmallIcon(android.R.drawable.ic_menu_save)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(PendingIntent.getActivity(context, id * 2, view, flags))
+            .addAction(0, "Aç", PendingIntent.getActivity(context, id * 2, view, flags))
+            .addAction(0, "Paylaş", PendingIntent.getActivity(context, id * 2 + 1, share, flags))
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(id, n)
+        } catch (e: SecurityException) {
+            AppLog.log("Bildirim izni yok; belge bildirimi gösterilemedi.")
         }
     }
 

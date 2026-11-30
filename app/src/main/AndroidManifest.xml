@@ -181,6 +181,10 @@
             android:label="Jarvis panosu" />
 
         <activity
+            android:name=".DocsActivity"
+            android:exported="false"
+            android:label="Belgeler" />
+        <activity
             android:name=".SpendActivity"
             android:exported="false"
             android:label="Harcama defteri" />
