@@ -214,10 +214,13 @@ class MainActivity : AppCompatActivity() {
         val r7 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         tile(r7, "💳", "Harcama defteri", "Bildirimlere göre · sil", false) { startActivity(Intent(this, SpendActivity::class.java)) }
         tile(r7, "🖐", "Ellerim", "Jarvis'in yazdığı yetenekler", false) { startActivity(Intent(this, HandsActivity::class.java)) }
+        val r8 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        tile(r8, "📄", "Belgeler", "Excel · Downloads/Jarvis", false) { startActivity(Intent(this, DocsActivity::class.java)) }
         grid.addView(r4)
         grid.addView(r5)
         grid.addView(r6)
         grid.addView(r7)
+        grid.addView(r8)
         root.addView(grid)
 
         // Kullanım ve maliyet

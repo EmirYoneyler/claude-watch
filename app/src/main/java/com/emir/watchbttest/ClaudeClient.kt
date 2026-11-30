@@ -41,7 +41,7 @@ class ClaudeClient(
     /** Kayıtlı istemci araçlarının adları (Özellikler ekranı için). */
     fun toolNames(): List<String> = tools.names()
 
-    class ApiException(message: String, val retryable: Boolean, val waitMs: Long = 0) : Exception(message)
+    class ApiException(message: String, val retryable: Boolean, val waitMs: Long = 0, val code: Int = 0) : Exception(message)
 
     /**
      * Konuşma geçmişini gönderir; araç gerekiyorsa çalıştırıp devam eder.
@@ -337,6 +337,119 @@ class ClaudeClient(
         }
     }
 
+    // ---------- Belge eli (Agent Skills + kod çalıştırma) ----------
+
+    /** Kod çalıştırma kapsayıcısında üretilen bir dosya (Files API kimliği ve adı). */
+    class GeneratedFile(val id: String, val name: String)
+
+    /**
+     * Anthropic'in hazır belge becerisiyle ([skillId]: xlsx, docx, pptx, pdf) bir dosya ürettirir ve
+     * dosya kimliklerini döndürür. Akışsız, uzun sürer (onlarca saniye): yalnızca WorkManager gibi arka plan işinden çağır.
+     * Kullanım [Usage.separate] içindeyse ayrı satıra yazılır.
+     *
+     * Beta başlıkları: yalnız `code-execution-2025-08-25` (Skills ve Files API betadan çıktı). Belgelerde eski
+     * örneklerde skills/files başlıkları da geçtiği için 400/404'te eski başlıklarla bir kez daha denenir.
+     */
+    fun generateDocument(model: String, skillId: String, system: String, user: String, maxTokens: Int = 16000): List<GeneratedFile> {
+        if (apiKey.isBlank()) throw ApiException("API anahtarı boş", false)
+        val messages = JSONArray().put(JSONObject().put("role", "user").put("content", user))
+        var containerId: String? = null
+        val ids = LinkedHashSet<String>()
+        repeat(MAX_DOC_TURNS) {
+            val container = JSONObject().put(
+                "skills", JSONArray().put(JSONObject().put("type", "anthropic").put("skill_id", skillId).put("version", "latest"))
+            )
+            containerId?.let { container.put("id", it) }
+            val body = JSONObject().put("model", model).put("max_tokens", maxTokens).put("system", system)
+                .put("messages", messages).put("container", container)
+                .put("tools", JSONArray().put(JSONObject().put("type", "code_execution_20260521").put("name", "code_execution")))
+            val res = withBetaFallback { betas -> postDoc(body, betas) }
+            Usage.record(Usage.Delta.fromApi(res.optJSONObject("usage")))
+            res.optJSONObject("container")?.optString("id")?.takeIf { it.isNotBlank() }?.let { containerId = it }
+            val content = res.optJSONArray("content") ?: JSONArray()
+            collectFileIds(content, ids)
+            if (res.optString("stop_reason") != "pause_turn") {
+                if (res.optString("stop_reason") == "refusal") throw ApiException("Claude bu isteği reddetti", false)
+                return ids.map { GeneratedFile(it, fileName(it)) }
+            }
+            // Uzun iş: yanıtı olduğu gibi ekleyip aynı kapsayıcıda devam et
+            messages.put(JSONObject().put("role", "assistant").put("content", content))
+        }
+        throw ApiException("Belge zamanında bitmedi", false)
+    }
+
+    /** Files API'den dosyanın baytlarını indirir. */
+    fun downloadFile(id: String): ByteArray = withBetaFallback { betas ->
+        val conn = openDoc("https://api.anthropic.com/v1/files/$id/content", "GET", betas)
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) throw httpError(conn, code)
+            conn.inputStream.use { it.readBytes() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun fileName(id: String): String = try {
+        withBetaFallback { betas ->
+            val conn = openDoc("https://api.anthropic.com/v1/files/$id", "GET", betas)
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) throw httpError(conn, code)
+                JSONObject(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }).optString("filename")
+            } finally {
+                conn.disconnect()
+            }
+        }
+    } catch (e: Exception) {
+        ""
+    }
+
+    private fun <T> withBetaFallback(call: (String) -> T): T = try {
+        call(Config.DOC_BETAS)
+    } catch (e: ApiException) {
+        if (e.code == 400 || e.code == 404) call(Config.DOC_BETAS_LEGACY) else throw e
+    }
+
+    private fun openDoc(url: String, method: String, betas: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15_000
+            readTimeout = 280_000
+            setRequestProperty("x-api-key", apiKey)
+            setRequestProperty("anthropic-version", "2023-06-01")
+            setRequestProperty("anthropic-beta", betas)
+            if (method == "POST") {
+                doOutput = true
+                setRequestProperty("content-type", "application/json")
+            }
+        }
+
+    private fun postDoc(body: JSONObject, betas: String): JSONObject {
+        val conn = openDoc(API_URL + "?beta=true", "POST", betas)
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) throw httpError(conn, code)
+            return JSONObject(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Araç sonucu bloklarında (ör. bash_code_execution_tool_result) geçen bütün file_id değerlerini sırayla toplar. */
+    private fun collectFileIds(node: Any?, out: MutableSet<String>) {
+        when (node) {
+            is JSONArray -> for (i in 0 until node.length()) collectFileIds(node.opt(i), out)
+            is JSONObject -> {
+                if (node.optString("type").endsWith("tool_result") || node.has("file_id")) {
+                    node.optString("file_id").takeIf { it.startsWith("file_") }?.let { out += it }
+                }
+                node.keys().forEach { k -> val v = node.opt(k); if (v is JSONArray || v is JSONObject) collectFileIds(v, out) }
+            }
+        }
+    }
+
     /** Akışta usage iki parça gelir: başta giriş/önbellek, sonda çıkış ve araç kullanımı (birikimli). */
     private fun recordUsage(start: JSONObject?, end: JSONObject?) {
         val d = Usage.Delta.fromApi(start)
@@ -373,7 +486,7 @@ class ClaudeClient(
             code >= 500 -> "sunucu hatası ($code)"
             else -> "HTTP $code"
         }
-        return ApiException("$why: $msg", retryable = code == 429 || code >= 500, waitMs = retryAfterMs)
+        return ApiException("$why: $msg", retryable = code == 429 || code >= 500, waitMs = retryAfterMs, code = code)
     }
 
     /**
@@ -396,6 +509,7 @@ class ClaudeClient(
 
     companion object {
         private const val API_URL = "https://api.anthropic.com/v1/messages"
+        private const val MAX_DOC_TURNS = 5
         private const val MAX_STEPS = 8
         private const val MAX_ATTEMPTS = 3
         private const val ACTION_NOTE_MAX = 1500

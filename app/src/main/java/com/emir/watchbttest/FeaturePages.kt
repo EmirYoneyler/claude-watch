@@ -61,6 +61,9 @@ class SkillsActivity : Page() {
             Skill("abonelikler", "Abonelikler", "Hangi aboneliklerim var?", "Aynı yerden aylık tekrar eden çekimler."),
             Skill("panel_add_row", "Harcama kutusu", "Panoya harcama kutusu ekle", "Ana ekran panosunda bu haftanın/ayın toplamı.")
         ),
+        "Belgeler" to listOf(
+            Skill("make_document", "Harcamaları Excel yap", "Bu ayki harcamalarımı Excel yap", "Arka planda hazırlanır, bitince bildirim gelir; dosya Downloads/Jarvis klasörüne kaydedilir (Aç / Paylaş). Yalnızca bildirimi gelen harcamalar tabloya girer. 'Geri al' dosyayı siler. Ana ekran → Belgeler.")
+        ),
         "Hafıza" to listOf(
             Skill("remember", "Hatırla", "Şunu hatırla: vizem 12 Aralık'ta"),
             Skill("forget", "Unut", "Vize tarihini unut"),
@@ -661,6 +664,71 @@ class SpendActivity : Page() {
     }
 }
 
+
+/**
+ * Belgeler: Jarvis'in hazırladığı Excel dosyaları (son 7 gün), açma/paylaşma/silme ve kayıt dışı mod düğmesi.
+ * Dosyalar telefonda Downloads/Jarvis klasörüne kaydedilir.
+ */
+class DocsActivity : Page() {
+
+    override val pageTitle = "Belgeler"
+
+    override fun onResume() {
+        super.onResume()
+        rerender()
+    }
+
+    override fun render() {
+        val off = com.emir.watchbttest.tools.OffRecord.isOn(this)
+        val journal = com.emir.watchbttest.tools.ActionJournal.init(this)
+        val docs = journal.entries().filter { it.tool == "make_document" }.reversed()
+        setSubtitle("Downloads/Jarvis klasörüne kaydedilir")
+
+        val how = card()
+        how.body("Söyle: \"Bu ayki harcamalarımı Excel yap\". Hazırlanması yarım dakikadan birkaç dakikaya kadar sürer; bitince telefona " +
+            "\"Excel hazır\" bildirimi gelir (Aç / Paylaş). Dosyayı beğenmezsen \"geri al\" de, dosya silinir.\n\n" +
+            "Tabloda yalnızca banka bildirimi gelen harcamalar olur; nakit ya da bildirimi gelmeyenler eksik kalır " +
+            "(banka ekstresinden içe aktarma sonraki adım). Word, sunum ve e-posta ile gönderme henüz yok.\n\n" +
+            "Gizlilik: Excel için harcamaların tutar, işyeri, kategori ve tarihi Claude'a gönderilir.")
+
+        section("Kayıt dışı mod", if (off) "Açık: belge aracı çalışmaz" else "Kapalı")
+        val c = card(stroke = if (off) Palette.WARN else null)
+        c.body(if (off) "Açıkken kişisel veri Claude'a gönderen belge aracı çalışmaz." else "Açarsan Jarvis belge hazırlamaz; harcama verin Claude'a gitmez.")
+        actions(c, (if (off) "Kapat" else "Aç") to { com.emir.watchbttest.tools.OffRecord.set(this, !off); rerender() })
+
+        section("Hazırlananlar", "Son 7 gün · ${docs.size} kayıt")
+        if (docs.isEmpty()) { empty("Henüz belge hazırlanmadı."); return }
+        docs.forEach { e ->
+            val card = card()
+            card.meta("${date(e.time)}  ·  ${com.emir.watchbttest.tools.Undoer.status(e)}")
+            card.heading(e.data.optString("name").ifBlank { e.summary })
+            if (e.undone) return@forEach
+            val uri = e.data.optString("uri")
+            val mime = e.data.optString("mime")
+            actions(card,
+                "Aç" to {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    } catch (ex: Exception) { toast("Dosyayı açacak uygulama yok ya da dosya silinmiş") }
+                },
+                "Paylaş" to {
+                    try {
+                        val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, Uri.parse(uri))
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        send.clipData = android.content.ClipData.newRawUri("", Uri.parse(uri))
+                        startActivity(Intent.createChooser(send, "Paylaş"))
+                    } catch (ex: Exception) { toast("Paylaşılamadı") }
+                },
+                "Sil" to {
+                    confirm("Dosya silinsin mi?", e.data.optString("name"), "Sil") {
+                        val r = com.emir.watchbttest.tools.Undoer.undo(journal, com.emir.watchbttest.tools.ToolRegistry.current, e)
+                        toast(r.message); rerender()
+                    }
+                }
+            )
+        }
+    }
+}
 
 /** Ellerim: Jarvis'in kendi yazdığı JavaScript yetenekleri (kod, izinli siteler, son çalışma ve hata). */
 class HandsActivity : Page() {
