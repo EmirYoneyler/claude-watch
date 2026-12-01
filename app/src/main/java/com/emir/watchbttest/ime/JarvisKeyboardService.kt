@@ -264,10 +264,25 @@ class JarvisKeyboardService : InputMethodService() {
                 if (token != fieldToken || sensitive) { refreshUi(); return@post }
                 commit(result, target, fallback)
                 FeatureLog.record("keyboard", ok, FeatureLog.VOICE)
+                collectCommitments(result)
                 if (m != KeyboardLogic.Mode.CLEAN && target == null) mode = KeyboardLogic.Mode.CLEAN
                 say(if (fallback) "Temizlenemedi, ham metin yazıldı" else if (ms > 2500) "Yazıldı (${ms / 1000} sn sürdü)" else "Yazıldı")
             }
         }.start()
+    }
+
+    /**
+     * Söz defteri: yazılan metinden yalnızca söz gibi duran cümleler gece turu için saklanır (gerisi hiçbir yere yazılmaz).
+     * Şifre alanında ve kayıt dışı modda çalışmaz.
+     */
+    private fun collectCommitments(text: String) {
+        try {
+            val app = applicationContext
+            if (sensitive || com.emir.watchbttest.tools.OffRecord.isOn(app)) return
+            com.emir.watchbttest.commitments.CommitmentInbox.get(app).addFrom("klavye", text)
+        } catch (e: Exception) {
+            AppLog.log("Söz cümlesi saklanamadı: ${e.message}")
+        }
     }
 
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())

@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Sabah brifingi (08:30): bugünün takvimi, gece rüyasının sonucu, kaçan bildirimler, yeni fikirler
- * dünkü harcama ve (posta bağlıysa) yeni staj başvuru cevapları. Claude çağrılmaz (ücretsiz); metin telefonda hazırlanır, saate sohbet mesajı
+ * dünkü harcama, bugün vadesi gelen sözler ve (posta bağlıysa) yeni staj başvuru cevapları. Claude çağrılmaz (ücretsiz); metin telefonda hazırlanır, saate sohbet mesajı
  * olarak ve bildirim olarak gider.
  */
 object Briefing {
@@ -63,6 +63,12 @@ object Briefing {
 
         // Haftalık harcama satırı (bildirimlere göre; hata brifingi bozmaz)
         try { weeklySpendLine(app)?.let { parts += it } } catch (e: Exception) { /* sessiz */ }
+
+        // Bugün vadesi gelen sözler (söz defteri; hata brifingi bozmaz)
+        try {
+            com.emir.watchbttest.commitments.CommitmentLogic.briefingLine(
+                com.emir.watchbttest.commitments.CommitmentStore.get(app).open(), System.currentTimeMillis())?.let { parts += it }
+        } catch (e: Exception) { /* sessiz */ }
 
         // Staj başvuru cevapları (posta bağlıysa; hata brifingi bozmaz). Yalnızca şirket adları söylenir.
         try { com.emir.watchbttest.tools.StajReplies.briefingLine(app)?.let { parts += it } } catch (e: Exception) { /* sessiz */ }

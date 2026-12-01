@@ -61,6 +61,12 @@ class SkillsActivity : Page() {
             Skill("abonelikler", "Abonelikler", "Hangi aboneliklerim var?", "Aynı yerden aylık tekrar eden çekimler."),
             Skill("panel_add_row", "Harcama kutusu", "Panoya harcama kutusu ekle", "Ana ekran panosunda bu haftanın/ayın toplamı.")
         ),
+        "Söz defteri" to listOf(
+            Skill("sozlerim", "Verdiğim sözler", "Kime ne söz verdim?", "Jarvis klavyesiyle yazdığın 'akşam ararım', 'yarın atarım' gibi cümlelerden gece turunda sözleri çıkarır; emin olmadıkları 'teyit et' diye işaretlenir. Sabah brifinginde bugün vadesi gelenler söylenir. Ana ekran → Söz defteri."),
+            Skill("soz_kapat", "Sözü kapat", "Ahmet'e verdiğim sözü kapat", "'Geri al' sözü yeniden açar."),
+            Skill("soz_ertele", "Sözü ertele", "Bunu yarına ertele", "Birden çok söz varsa hangisini sorar."),
+            Skill("soz_ekle", "Söz ekle", "Ahmet'e yarın dosyayı atacağıma söz verdim, not et")
+        ),
         "Belgeler" to listOf(
             Skill("make_document", "Harcamaları Excel yap", "Bu ayki harcamalarımı Excel yap", "Arka planda hazırlanır, bitince bildirim gelir; dosya Downloads/Jarvis klasörüne kaydedilir (Aç / Paylaş). Yalnızca bildirimi gelen harcamalar tabloya girer. 'Geri al' dosyayı siler. Ana ekran → Belgeler.")
         ),
@@ -664,6 +670,81 @@ class SpendActivity : Page() {
     }
 }
 
+
+/**
+ * Söz defteri: Emir'in verdiği sözler (kime, ne, son tarih). Jarvis klavyesiyle yazılan söz cümleleri gece turunda ayıklanır;
+ * emin olunmayanlar "teyit et" ile gelir. Burada okunur, doğrulanır, kapatılır, ertelenir ve silinir.
+ */
+class SozActivity : Page() {
+
+    override val pageTitle = "Söz defteri"
+    private var tab = 0
+
+    override fun onResume() {
+        super.onResume()
+        rerender()
+    }
+
+    override fun render() {
+        val store = com.emir.watchbttest.commitments.CommitmentStore.get(this)
+        val L = com.emir.watchbttest.commitments.CommitmentLogic
+        val now = System.currentTimeMillis()
+        val all = store.all()
+        val open = all.filter { it.open }.sortedWith(compareBy({ if (it.due > 0) it.due else Long.MAX_VALUE }, { it.id }))
+        val closed = all.filter { !it.open }.sortedByDescending { it.closedAt }
+        setSubtitle("${open.size} açık söz · telefonda kalır")
+
+        val unsure = open.count { it.verify }
+        if (unsure > 0) {
+            val w = card(stroke = Palette.WARN)
+            w.heading("$unsure söz teyit bekliyor")
+            w.body("Jarvis bunlardan emin değil. Doğruysa \"Doğru\", yanlış yakalandıysa \"Sil\" de; haftada bir göz at.")
+        }
+
+        tabs(listOf("Açık", "Kapanan"), tab) { tab = it }
+        val list = if (tab == 0) open else closed
+        if (list.isEmpty()) empty(if (tab == 0) "Açık söz yok." else "Kapanan söz yok.")
+        list.take(100).forEach { e ->
+            val c = card(stroke = if (e.open && e.verify) Palette.WARN else null)
+            val tag = when (e.status) {
+                com.emir.watchbttest.commitments.CommitmentStore.DONE -> "yapıldı"
+                com.emir.watchbttest.commitments.CommitmentStore.DROPPED -> "vazgeçildi"
+                else -> L.dueLabel(e.due, now)
+            }
+            c.meta("$tag  ·  ${e.source}  ·  ${date(e.created)}" + if (e.open && e.verify) "  ·  teyit et" else "")
+            c.heading((if (e.to.isNotBlank()) "${e.to}: " else "") + e.what)
+            if (e.open) {
+                val acts = ArrayList<Pair<String, () -> Unit>>()
+                if (e.verify) acts += "Doğru" to { store.update(e.id) { it.copy(verify = false) }; rerender() }
+                acts += "Yapıldı" to { store.close(e.id); rerender() }
+                acts += "Yarına ertele" to {
+                    val day = L.addDays(L.startOfDay(now), 1)
+                    store.update(e.id) { it.copy(due = L.postponeTo(it.due, day), verify = false) }; rerender()
+                }
+                acts += "Sil" to { confirm("Söz silinsin mi?", e.what, "Sil") { store.remove(e.id); rerender() } }
+                actions(c, *acts.toTypedArray())
+            } else {
+                actions(c, "Yeniden aç" to { store.update(e.id) { it.copy(status = com.emir.watchbttest.commitments.CommitmentStore.OPEN, closedAt = 0L) }; rerender() },
+                    "Sil" to { store.remove(e.id); rerender() })
+            }
+        }
+
+        section("Nasıl çalışır", "Kurulum ve gizlilik")
+        val how = card()
+        how.body("1) Jarvis klavyesi açık olmalı (Ana ekran → Jarvis klavyesi); sözleri şimdilik yalnızca onunla yazdıkların besler.\n" +
+            "2) Yazdığında yalnızca söz gibi duran cümleler (ör. \"akşam ararım\") telefonda gece turunu bekler; başka hiçbir yazı saklanmaz. Şifre alanları ve kayıt dışı mod atlanır.\n" +
+            "3) Her gece 03:00'te bu cümleler Claude'a gider (başkalarının mesajları ya da konuşmanın tamamı değil); çıkan sözler buraya düşer, emin olunmayanlar \"teyit et\" işaretlenir.\n" +
+            "4) Sabah brifinginde bugün vadesi gelen sözler söylenir (saate de gider).\n\n" +
+            "Sesle: \"Kime ne söz verdim?\", \"Ahmet'e verdiğim sözü kapat\", \"Bunu yarına ertele\". Jarvis'in eklediği ya da kapattığı sözler Jarvis'in yaptıkları sayfasından geri alınır.\n" +
+            "Henüz yok: bildirimlerden ve sesli görüşmelerden söz yakalama, aynı kişiye mesaj gidince sözü kendiliğinden kapatma.")
+        actions(how, "Jarvis klavyesi" to { startActivity(Intent(this, KeyboardActivity::class.java)) })
+
+        if (all.isNotEmpty()) {
+            val allc = card()
+            actions(allc, "Hepsini sil" to { confirm("Bütün sözler silinsin mi?", "Bu geri alınamaz.", "Hepsini sil") { store.clear(); rerender() } })
+        }
+    }
+}
 
 /**
  * Belgeler: Jarvis'in hazırladığı Excel dosyaları (son 7 gün), açma/paylaşma/silme ve kayıt dışı mod düğmesi.
