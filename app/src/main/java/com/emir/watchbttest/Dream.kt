@@ -134,6 +134,8 @@ object Dream {
         IdeaInbox.init(context)
 
         val started = System.currentTimeMillis()
+        // Söz defteri adımı: hata ya da kapalı mod gece turunun geri kalanını etkilemez
+        try { extractCommitments(context, claude, started) } catch (e: Exception) { AppLog.log("Söz ayıklama başarısız: ${e.message}") }
         val facts = Memory.factEntries()
         val notes = Memory.noteList()
         val day = readArr(dayFile)
@@ -187,6 +189,35 @@ object Dream {
             dayFile.writeText(rest.toString())
         }
         return result
+    }
+
+    /**
+     * Söz defteri adımı: gün içinde klavyeyle yazılan metinlerden süzülmüş söz cümlelerini (yalnızca Emir'in kendi cümleleri;
+     * başkasının mesajı yok) Claude'a verir, çıkan sözleri 'teyit et' işaretiyle söz defterine yazar ve işlem günlüğüne kaydeder.
+     * Cümle yoksa ya da kayıt dışı mod açıksa Claude çağrılmaz.
+     */
+    private fun extractCommitments(context: Context, claude: ClaudeClient, now: Long) {
+        val inbox = com.emir.watchbttest.commitments.CommitmentInbox.get(context)
+        val items = inbox.items().filter { it.time <= now }
+        if (items.isEmpty()) return
+        if (com.emir.watchbttest.tools.OffRecord.isOn(context)) { inbox.removeUpTo(now); return }
+        Usage.beginDream()
+        val raw = try {
+            claude.complete(Config.MEMORY_MODEL, com.emir.watchbttest.commitments.CommitmentLogic.SYSTEM,
+                com.emir.watchbttest.commitments.CommitmentLogic.userPrompt(items.map { it.sentence }, now), 800)
+        } finally {
+            Usage.endDream()
+        }
+        val found = com.emir.watchbttest.commitments.CommitmentLogic.parse(raw, now)
+        val store = com.emir.watchbttest.commitments.CommitmentStore.get(context)
+        val added = found.mapNotNull { store.add(it.to, it.what, it.due, "klavye", it.verify) }
+        inbox.removeUpTo(now)
+        if (added.isEmpty()) return
+        com.emir.watchbttest.tools.CommitmentOps.recordAdd(
+            com.emir.watchbttest.tools.ActionJournal.init(context), "soz_ekle",
+            "Söz defterine ${added.size} söz eklendi: " + added.joinToString("; ") { it.what }.take(120), added.map { it.id }
+        )
+        AppLog.log("Söz defteri: ${added.size} yeni söz (${added.count { it.verify }} teyit bekliyor).")
     }
 
     private fun timeFmt(t: Long) = SimpleDateFormat("d MMM HH:mm", Locale("tr", "TR")).format(Date(t))

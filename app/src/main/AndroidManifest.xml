@@ -188,6 +188,10 @@
             android:name=".SpendActivity"
             android:exported="false"
             android:label="Harcama defteri" />
+        <activity
+            android:name=".SozActivity"
+            android:exported="false"
+            android:label="Söz defteri" />
 
         <activity
             android:name=".HandsActivity"

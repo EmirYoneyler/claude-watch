@@ -8,9 +8,15 @@
         <!-- Harcama defteri para verisidir: yedeğe girmez -->
         <exclude domain="file" path="spend.json" />
         <exclude domain="file" path="spend.json.tmp" />
+        <exclude domain="file" path="commitments.json" />
+        <exclude domain="file" path="commitments.json.tmp" />
+        <exclude domain="file" path="commitment_inbox.json" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="spend.json" />
         <exclude domain="file" path="spend.json.tmp" />
+        <exclude domain="file" path="commitments.json" />
+        <exclude domain="file" path="commitments.json.tmp" />
+        <exclude domain="file" path="commitment_inbox.json" />
     </device-transfer>
 </data-extraction-rules>
