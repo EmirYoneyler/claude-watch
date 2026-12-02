@@ -217,11 +217,14 @@ class MainActivity : AppCompatActivity() {
         val r8 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         tile(r8, "📄", "Belgeler", "Excel · Downloads/Jarvis", false) { startActivity(Intent(this, DocsActivity::class.java)) }
         tile(r8, "🤝", "Söz defteri", "Verdiğin sözler", false) { startActivity(Intent(this, SozActivity::class.java)) }
+        val r9 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        tile(r9, "🌐", "Web eli", "Siteye girer · ekran görüntüsü", false) { startActivity(Intent(this, WebActivity::class.java)) }
         grid.addView(r4)
         grid.addView(r5)
         grid.addView(r6)
         grid.addView(r7)
         grid.addView(r8)
+        grid.addView(r9)
         root.addView(grid)
 
         // Kullanım ve maliyet

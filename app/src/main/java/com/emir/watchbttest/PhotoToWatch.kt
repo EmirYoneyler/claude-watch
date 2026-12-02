@@ -64,6 +64,32 @@ object PhotoToWatch {
         }
     }
 
+    /** Bellekteki bir resmi (ör. web elinin ekran görüntüsü) saklar ve saate tam halini gönderir. Arka planda çağır. */
+    fun sendBytes(context: Context, bytes: ByteArray): Boolean {
+        val app = context.applicationContext
+        if (!WatchLink.isConnected) {
+            WatchLink.autoConnect(app)
+            return false
+        }
+        return try {
+            var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+            val longSide = max(bmp.width, bmp.height)
+            if (longSide > STORE_MAX) {
+                val k = STORE_MAX.toFloat() / longSide
+                bmp = Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt(), (bmp.height * k).toInt(), true)
+            }
+            val id = System.currentTimeMillis()
+            File(galleryDir(app), "$id.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            bmp.recycle()
+            galleryFiles(app).drop(KEEP).forEach { it.delete() }
+            render(app, id, 1, 50, 50)
+            true
+        } catch (e: Exception) {
+            AppLog.log("Ekran görüntüsü saate gönderilemedi: ${e.message}")
+            false
+        }
+    }
+
     /** Saatten: "VIEW|id|zoom|cx|cy" (cx, cy: 0..100, fotoğrafın yüzdesi). */
     fun view(context: Context, msg: String) {
         val p = msg.split("|")
