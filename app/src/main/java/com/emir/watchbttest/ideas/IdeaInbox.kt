@@ -385,12 +385,16 @@ object IdeaInbox {
         }
         changed.forEach { r ->
             local[r.optString("id")]?.let { l ->
-                listOf("status", "pr_url", "pr_number", "summary", "question", "options", "parent_id").forEach { k -> if (r.has(k)) l.put(k, r.get(k)) }
+                listOf("status", "pr_url", "pr_number", "summary", "question", "options", "parent_id", "screenshot").forEach { k -> if (r.has(k)) l.put(k, r.get(k)) }
             }
             if (r.optString("status") == "question") {
                 // Takılan iş soru bıraktı: mümkünse ara, olmazsa bildirim gönder
                 local[r.optString("id")]?.let { l ->
                     l.put("_kind", "pr").put("heard", false)
+                    // Web eli: soruya eşlik eden ekran görüntüsü saate gitsin
+                    if (com.emir.watchbttest.tools.WebJobs.isWeb(l)) {
+                        kotlin.concurrent.thread(name = "web-shot") { com.emir.watchbttest.tools.WebJobs.sendShotToWatch(app, l) }
+                    }
                     if (canCallForJob()) main.post { callAbout(l, test = true) } else notifyPr(r)
                 }
             } else if (r.optString("status") !in setOf("answered", "expired")) notifyPr(r)
@@ -495,6 +499,8 @@ object IdeaInbox {
             "ya da 'vazgeç' derse answer_job'u çağırma, 'Tamam, iş bekliyor' de.\n" +
             "4) 'Sonra' derse 'Tamam, soru bildirimde duruyor' de ve end_call ile kapat.\n" +
             "Bilgiler (okuma): job_id=${job.optString("id")}, istek=${job.optString("task").take(400)}\n" +
+            (if (com.emir.watchbttest.tools.WebJobs.isWeb(job)) "Not: Bu bir web eli işi; sorunun ekran görüntüsü saate gönderildi, Emir'e 'saatte ekran görüntüsü var' de. " +
+                "Emir açıkça 'evet' demedikçe son tıkın yapılmasına izin verme (answer_job'a 'hayır, tıklama' yaz).\n" else "") +
             "SORU: ${job.optString("question")}" + (if (opts.isEmpty()) "" else "\nSEÇENEKLER: ${opts.joinToString(" | ")}")
     }
 

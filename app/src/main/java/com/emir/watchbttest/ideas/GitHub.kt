@@ -35,4 +35,22 @@ object GitHub {
             conn.disconnect()
         }
     }
+
+    /** Repodaki bir dosyayı ham bayt olarak indirir (ör. ekran görüntüsü); olmazsa null. [path] "/repos/..." API yolu. */
+    fun requestBytes(path: String, maxBytes: Int = 4_000_000): ByteArray? {
+        val conn = (URL("https://api.github.com$path").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            setRequestProperty("Authorization", "Bearer ${BuildConfig.GITHUB_TOKEN}")
+            setRequestProperty("Accept", "application/vnd.github.raw+json")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        }
+        try {
+            if (conn.responseCode !in 200..299) return null
+            val bytes = conn.inputStream.use { it.readBytes() }
+            return if (bytes.size > maxBytes) null else bytes
+        } finally {
+            conn.disconnect()
+        }
+    }
 }

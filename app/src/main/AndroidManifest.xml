@@ -192,6 +192,10 @@
             android:name=".SozActivity"
             android:exported="false"
             android:label="Söz defteri" />
+        <activity
+            android:name=".WebActivity"
+            android:exported="false"
+            android:label="Web eli" />
 
         <activity
             android:name=".HandsActivity"
