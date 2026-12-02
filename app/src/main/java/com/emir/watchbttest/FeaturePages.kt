@@ -72,6 +72,7 @@ class SkillsActivity : Page() {
         ),
         "Hafıza" to listOf(
             Skill("remember", "Hatırla", "Şunu hatırla: vizem 12 Aralık'ta"),
+            Skill("past_conversation", "Önceki görüşmeyi hatırla", "Az önceki görüşmede ne önermiştin?", "Görüşme geçmişindeki tam metne bakar; son 3 saatteki görüşme zaten aklında."),
             Skill("forget", "Unut", "Vize tarihini unut"),
             Skill("memory", "Not dosyaları", "Proje notlarıma şunu ekle…", "Claude uzun notları kendi dosyalarında tutar."),
             Skill("undo_dream", "Rüyayı geri al", "Dün gece hafızada yaptığın değişiklikleri geri al"),

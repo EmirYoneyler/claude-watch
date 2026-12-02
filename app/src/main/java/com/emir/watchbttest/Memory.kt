@@ -148,6 +148,24 @@ object Memory {
         if (f.isNotEmpty()) sb.append("Emir hakkında kalıcı notların: ").append(f.joinToString("; ")).append(". ")
         val n = notes().takeLast(8)
         if (n.isNotEmpty()) sb.append("Önceki görüşmelerinizden notlar (eskiden yeniye): ").append(n.joinToString(" | ")).append(". ")
+        // Bir önceki görüşme yakın zamandaysa tam metni: Emir "az önce şunu demiştin" dediğinde notlardaki
+        // kısa özet yetmiyor, Claude kendi önerisini hatırlamayıp inkâr ediyordu.
+        Conversations.list().firstOrNull()?.let { last ->
+            val ago = System.currentTimeMillis() - last.optLong("t")
+            if (ago in 0..(3 * 3_600_000L)) {
+                val m = last.optJSONArray("msgs")
+                if (m != null && m.length() > 0) {
+                    val body = (0 until m.length()).joinToString(" / ") {
+                        val x = m.getJSONObject(it)
+                        (if (x.optBoolean("u")) "Emir: " else "Sen: ") + x.optString("text")
+                    }
+                    sb.append("BİR ÖNCEKİ GÖRÜŞME (${ago / 60_000} dk önce bitti, tam metin; Emir ona atıf yaparsa buradan cevap ver): ")
+                        .append(if (body.length > 3000) "…" + body.takeLast(3000) else body).append(". ")
+                }
+            }
+        }
+        sb.append("Daha eski görüşmelerde ne konuşulduğu sorulursa past_conversation aracıyla tam metne bak; " +
+            "notlarında bulamadın diye bir şeyi söylemediğini iddia etme. ")
         val jobs = IdeaInbox.prs().takeLast(5)
         if (jobs.isNotEmpty()) {
             sb.append("Arka planda yaptığın son işler: ").append(jobs.joinToString(" | ") {
