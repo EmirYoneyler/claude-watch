@@ -128,6 +128,7 @@ object VoiceSession {
                     com.emir.watchbttest.tools.CommitmentAddTool({ com.emir.watchbttest.commitments.CommitmentStore.get(app) }, { journal }),
                     com.emir.watchbttest.tools.CommitmentCloseTool({ com.emir.watchbttest.commitments.CommitmentStore.get(app) }, { journal }),
                     com.emir.watchbttest.tools.CommitmentPostponeTool({ com.emir.watchbttest.commitments.CommitmentStore.get(app) }, { journal }),
+                    com.emir.watchbttest.tools.PrepAnswerTool({ com.emir.watchbttest.prep.PrepStore.get(app) }),
                     com.emir.watchbttest.tools.UndoLastTool({ journal }, { ToolRegistry.current }), com.emir.watchbttest.tools.ChangesTodayTool({ journal }),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
