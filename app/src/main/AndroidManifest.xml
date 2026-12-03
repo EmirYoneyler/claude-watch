@@ -193,6 +193,10 @@
             android:exported="false"
             android:label="Söz defteri" />
         <activity
+            android:name=".PrepActivity"
+            android:exported="false"
+            android:label="Yarına hazırlık" />
+        <activity
             android:name=".WebActivity"
             android:exported="false"
             android:label="Web eli" />

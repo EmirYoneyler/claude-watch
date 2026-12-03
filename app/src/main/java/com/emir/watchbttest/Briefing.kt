@@ -70,6 +70,12 @@ object Briefing {
                 com.emir.watchbttest.commitments.CommitmentStore.get(app).open(), System.currentTimeMillis())?.let { parts += it }
         } catch (e: Exception) { /* sessiz */ }
 
+        // Akşam hazırlık turu: eksik yoksa tek satır, çözülmemiş uyarı varsa cümlesi (hata brifingi bozmaz)
+        try {
+            com.emir.watchbttest.prep.PrepLogic.briefingLine(
+                com.emir.watchbttest.prep.PrepStore.get(app).lastRun(), System.currentTimeMillis())?.let { parts += it }
+        } catch (e: Exception) { /* sessiz */ }
+
         // Staj başvuru cevapları (posta bağlıysa; hata brifingi bozmaz). Yalnızca şirket adları söylenir.
         try { com.emir.watchbttest.tools.StajReplies.briefingLine(app)?.let { parts += it } } catch (e: Exception) { /* sessiz */ }
 

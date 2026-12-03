@@ -22,6 +22,7 @@ object Notifier {
     private var reminderId = 6000
     private var ideaId = 5000
     private const val ID_REPLY = 4242
+    private const val ID_PREP = 4244
     const val ID_SERVICE = 4243
 
     fun createChannels(context: Context) {
@@ -75,6 +76,30 @@ object Notifier {
             NotificationManagerCompat.from(context).notify(ID_REPLY, n)
         } catch (e: SecurityException) {
             AppLog.log("Bildirim izni yok; cevap saate bildirim olarak gönderilemedi.")
+        }
+    }
+
+    /** Akşam hazırlık turunun uyarısı; dokununca "Yarına hazırlık" sayfası açılır (orada "hallettim" denir). */
+    fun showPrep(context: Context, text: String) {
+        val open = PendingIntent.getActivity(
+            context, ID_PREP,
+            Intent(context, PrepActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(context, CH_REPLIES)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Yarına hazır mısın?")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(ID_PREP, n)
+        } catch (e: SecurityException) {
+            AppLog.log("Bildirim izni yok; hazırlık uyarısı gösterilemedi.")
         }
     }
 

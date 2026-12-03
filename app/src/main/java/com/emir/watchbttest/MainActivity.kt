@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         requestRuntimePermissions()
         AssistantService.start(this)
         DreamWorker.schedule(this)
+        com.emir.watchbttest.prep.PrepWorker.schedule(this)
         BriefingWorker.schedule(this)
         com.emir.watchbttest.widgets.Panel.schedule(this)
         com.emir.watchbttest.hands.HandWorker.schedule(this)
@@ -219,6 +220,7 @@ class MainActivity : AppCompatActivity() {
         tile(r8, "🤝", "Söz defteri", "Verdiğin sözler", false) { startActivity(Intent(this, SozActivity::class.java)) }
         val r9 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         tile(r9, "🌐", "Web eli", "Siteye girer · ekran görüntüsü", false) { startActivity(Intent(this, WebActivity::class.java)) }
+        tile(r9, "🌙", "Yarına hazırlık", "Akşam 20:00 · eksik var mı", false) { startActivity(Intent(this, PrepActivity::class.java)) }
         grid.addView(r4)
         grid.addView(r5)
         grid.addView(r6)

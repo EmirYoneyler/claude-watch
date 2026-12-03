@@ -52,6 +52,10 @@ class SkillsActivity : Page() {
             Skill("delete_event", "Etkinlik sil", "Cumaki diş randevusunu sil"),
             Skill(null, "Etkinlik hatırlatması", "", "Kendiliğinden: etkinlikten önce saat titrer (seçmediysen 10 dk önce).")
         ),
+        "Yarına hazırlık" to listOf(
+            Skill("hazirlik_cevap", "Hazırlık uyarısına cevap", "Tamam, hallettim", "Her akşam 20:00'de yarının etkinliklerine bakılır; eksik ya da cevapsız bir şey varsa bildirim gelir, yoksa sessiz kalır. " +
+                "\"Hallettim\" ya da \"gereksizdi\" demen uyarı eşiğini ayarlar. Ana ekran → Yarına hazırlık.")
+        ),
         "Bildirimler" to listOf(
             Skill("kacirdiklarim", "Ne kaçırdım?", "Son iki saatte ne kaçırdım?"),
             Skill("bildirim_ara", "Bildirimlerde ara", "Annemden mesaj geldi mi?")
@@ -898,6 +902,104 @@ class HandsActivity : Page() {
                 toast(if (r.ok) "Bitti: ${r.value.take(60).ifBlank { "tamam" }}" else "Hata: ${r.error.take(80)}")
                 rerender()
             }
+        }.start()
+    }
+}
+
+/**
+ * Yarına hazırlık: akşam 20:00 turunun durumu, son turlar, uyarıya cevap ("hallettim" / "boşa"), açma-kapama ve "şimdi dene".
+ * Kayıt telefonda kalır (prep_runs.json); ileti içeriği saklanmaz.
+ */
+class PrepActivity : Page() {
+
+    override val pageTitle = "Yarına hazırlık"
+    private var running = false
+
+    override fun onReady() {
+        VoiceSession.init(this)
+        FeatureLog.init(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rerender()
+    }
+
+    override fun render() {
+        val store = com.emir.watchbttest.prep.PrepStore.get(this)
+        val runs = store.runs()
+        val (handled, wasted) = store.feedback()
+        val on = store.enabled()
+        setSubtitle(if (on) "Açık · her akşam 20:00" else "Kapalı")
+
+        val head = card()
+        head.heading("Her akşam yarının etkinliklerine bakılır")
+        head.body("Etkinlikteki kişi ve konuyla geçen son 14 günün iletilerine (yalnızca konu ve kısa önizleme) ve o kişiye verdiğin açık sözlere bakılır. " +
+            "Gerçekten eksik ya da cevapsız bir şey varsa bildirim gelir; yoksa sessiz kalır ve sabah brifinginde tek satır görürsün. " +
+            "Şimdilik yalnızca bildirim: arama yok, mesaj gönderilmez.")
+        actions(head,
+            (if (on) "Kapat" else "Aç") to { store.setEnabled(!on); rerender() },
+            (if (running) "Deneniyor…" else "Şimdi dene") to { tryNow() })
+
+        val pending = store.pending()
+        if (pending != null) {
+            val w = card(stroke = Palette.WARN)
+            w.meta("${ago(pending.t)} · cevap bekliyor")
+            w.heading(pending.sentence)
+            actions(w,
+                "Tamam, hallettim" to { answer(pending.id, com.emir.watchbttest.prep.PrepStore.HANDLED) },
+                "Boşa uyarıydı" to { answer(pending.id, com.emir.watchbttest.prep.PrepStore.WASTED) })
+        }
+
+        section("Uyarı karnesi", "Cevapların eşiği ayarlar")
+        val st = card()
+        st.body("${store.notifiedCount()} uyarı · $handled işe yaradı · $wasted boşa" +
+            "\nUyarı eşiği: ${store.threshold()}/5" +
+            (if (store.threshold() > com.emir.watchbttest.prep.PrepLogic.DEFAULT_THRESHOLD) " (boşa uyarılar çok olduğu için yükseldi)" else ""))
+        st.meta("Sesle: \"Tamam, hallettim\" ya da \"Gereksizdi\" de; Jarvis son uyarıya kaydeder.")
+
+        section("Son turlar")
+        if (runs.isEmpty()) empty("Henüz tur çalışmadı. İlk tur bu akşam 20:00'de.")
+        runs.take(14).forEach { r ->
+            val c = card(stroke = if (r.answer == com.emir.watchbttest.prep.PrepStore.PENDING) Palette.WARN else null)
+            val tag = when {
+                r.notified -> "uyarı · " + when (r.answer) {
+                    com.emir.watchbttest.prep.PrepStore.HANDLED -> "işe yaradı"
+                    com.emir.watchbttest.prep.PrepStore.WASTED -> "boşa"
+                    else -> "cevap bekliyor"
+                }
+                r.events == 0 -> "yarın etkinlik yok"
+                else -> "sessiz · eksik yok"
+            }
+            c.meta("${date(r.t)} · ${r.events} etkinlik · $tag")
+            if (r.sentence.isNotBlank()) c.body(r.sentence)
+        }
+
+        if (runs.isNotEmpty()) {
+            val allc = card()
+            actions(allc, "Kaydı sil" to { confirm("Tur kaydı silinsin mi?", "Uyarı karnesi de sıfırlanır.", "Sil") { store.clear(); rerender() } })
+        }
+    }
+
+    private fun answer(id: Long, a: String) {
+        com.emir.watchbttest.prep.PrepStore.get(this).answer(id, a)
+        FeatureLog.record(if (a == com.emir.watchbttest.prep.PrepStore.HANDLED) "prep_hallettim" else "prep_bosa", true, FeatureLog.TEXT)
+        rerender()
+    }
+
+    private fun tryNow() {
+        if (running) return
+        running = true
+        rerender()
+        val app = applicationContext
+        Thread {
+            val msg = try {
+                com.emir.watchbttest.prep.PrepRunner.run(app, VoiceSession.client(app)).message
+            } catch (e: Exception) {
+                "Tur çalışmadı: ${e.message ?: e.javaClass.simpleName}"
+            }
+            AppLog.log("Hazırlık turu (elle): $msg")
+            runOnUiThread { running = false; toast(msg.take(120)); rerender() }
         }.start()
     }
 }
