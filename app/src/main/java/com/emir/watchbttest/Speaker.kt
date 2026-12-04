@@ -11,7 +11,11 @@ import java.util.Locale
  * Sesli okuma (TTS). Google'ın doğal sesli motorunu tercih eder, Türkçe sesleri
  * kaliteye göre sıralar; seçilen ses ve hız kaydedilir.
  */
-class Speaker(context: Context, private val onDone: (utteranceId: String) -> Unit) {
+class Speaker(
+    context: Context,
+    private val onStart: (utteranceId: String) -> Unit = {},
+    private val onDone: (utteranceId: String) -> Unit
+) {
 
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("claude_voice", Context.MODE_PRIVATE)
@@ -57,7 +61,9 @@ class Speaker(context: Context, private val onDone: (utteranceId: String) -> Uni
                 .build()
         )
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
+            override fun onStart(utteranceId: String?) {
+                utteranceId?.let(onStart)
+            }
 
             override fun onDone(utteranceId: String?) {
                 utteranceId?.let(onDone)

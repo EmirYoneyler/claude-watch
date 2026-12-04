@@ -28,20 +28,24 @@ object FeatureLog {
 
     private var file: File? = null
     private var toolsFile: File? = null
+    private var metricsFile: File? = null
+    private val metrics = mutableListOf<Metric>()
     private val entries = mutableListOf<Entry>()
 
     @Synchronized
     fun init(context: Context) {
         if (file != null) return
         val dir = context.applicationContext.filesDir
-        init(File(dir, "feature_log.tsv"), File(dir, "feature_tools.txt"))
+        init(File(dir, "feature_log.tsv"), File(dir, "feature_tools.txt"), File(dir, "voice_metrics.tsv"))
     }
 
     /** Testler için: dosyaları doğrudan verir (yeniden çağrılırsa baştan yükler). */
     @Synchronized
-    fun init(logFile: File, knownToolsFile: File) {
+    fun init(logFile: File, knownToolsFile: File, metricsFile: File? = null) {
         file = logFile
         toolsFile = knownToolsFile
+        this.metricsFile = metricsFile ?: File(logFile.parentFile, "voice_metrics.tsv")
+        loadMetrics()
         entries.clear()
         try {
             if (logFile.exists()) logFile.readLines().forEach { parse(it)?.let(entries::add) }
@@ -122,6 +126,82 @@ object FeatureLog {
     fun clear() {
         entries.clear()
         file?.delete()
+        clearMetrics()
+    }
+
+    // ---------- Ses ölçümü (canlı ses karşılaştırması) ----------
+
+    /** Sen sustun → Jarvis'in ilk sesi (milisaniye). */
+    const val M_FIRST_SOUND = "ilk_ses_ms"
+
+    /** Jarvis konuşurken araya girme: canlı modelde yerelde duyulan (deneme) ve sunucunun kabul ettiği (başarılı) sayısı. */
+    const val M_BARGE_TRY = "araya_girme_deneme"
+    const val M_BARGE_OK = "araya_girme_basarili"
+
+    /** Hangi ses katmanı: eski döngü (ses tanıma + Claude + TTS) ya da canlı ses. */
+    const val ENGINE_CLASSIC = "klasik"
+    const val ENGINE_LIVE = "canli"
+
+    class Metric(val time: Long, val name: String, val value: Long, val engine: String)
+
+    class MetricSummary(val count: Int, val median: Long, val max: Long)
+
+    /** Ölçüm kaydı: yalnızca süre/sayı ve hangi katman; konuşma içeriği yok. */
+    @Synchronized
+    fun recordMetric(name: String, value: Long, engine: String, time: Long = System.currentTimeMillis()) {
+        val f = metricsFile ?: return
+        val m = Metric(time, clean(name), value, if (engine == ENGINE_LIVE) ENGINE_LIVE else ENGINE_CLASSIC)
+        metrics += m
+        try {
+            val cutoff = System.currentTimeMillis() - RETENTION_DAYS * DAY_MS
+            if (metrics.removeAll { it.time < cutoff } || metrics.size > MAX_LINES) {
+                while (metrics.size > MAX_LINES) metrics.removeAt(0)
+                f.writeText(metrics.joinToString("") { metricLine(it) + "\n" })
+            } else f.appendText(metricLine(m) + "\n")
+        } catch (ex: Exception) {
+            // Ölçüm başarısızsa asıl işi bozma
+        }
+    }
+
+    /** Son [days] günde [name] ölçümünün [engine] için özeti; kayıt yoksa null. */
+    @Synchronized
+    fun metricSummary(name: String, engine: String, days: Int = 7, now: Long = System.currentTimeMillis()): MetricSummary? {
+        val since = now - days * DAY_MS
+        val v = metrics.filter { it.time >= since && it.name == name && it.engine == engine }.map { it.value }.sorted()
+        if (v.isEmpty()) return null
+        return MetricSummary(v.size, v[v.size / 2], v.last())
+    }
+
+    /** Son [days] günde [name] ölçümünün toplamı (sayaç türü ölçümler için). */
+    @Synchronized
+    fun metricTotal(name: String, engine: String, days: Int = 7, now: Long = System.currentTimeMillis()): Long {
+        val since = now - days * DAY_MS
+        return metrics.filter { it.time >= since && it.name == name && it.engine == engine }.sumOf { it.value }
+    }
+
+    @Synchronized
+    fun metricCount(): Int = metrics.size
+
+    @Synchronized
+    fun clearMetrics() {
+        metrics.clear()
+        metricsFile?.delete()
+    }
+
+    private fun metricLine(m: Metric) = "${m.time}\t${m.name}\t${m.value}\t${m.engine}"
+
+    private fun loadMetrics() {
+        metrics.clear()
+        try {
+            metricsFile?.takeIf { it.exists() }?.readLines()?.forEach { l ->
+                val p = l.split('\t')
+                val t = p.getOrNull(0)?.toLongOrNull()
+                val v = p.getOrNull(2)?.toLongOrNull()
+                if (p.size >= 4 && t != null && v != null) metrics += Metric(t, p[1], v, p[3])
+            }
+        } catch (e: Exception) {
+            metrics.clear()
+        }
     }
 
     private fun clean(s: String) = s.replace(Regex("[\\t\\r\\n]"), " ").take(60)
