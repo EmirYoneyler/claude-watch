@@ -71,9 +71,28 @@ object TextChat {
             handOverToCall(app)
             return
         }
+        if (pendingFiles.isNotEmpty()) {
+            // Eklenen dosya bu mesajla birlikte Claude'a gider (refleks ve "beni ara" atlanır)
+            val blocks = pendingFiles.joinToString("\n\n") { com.emir.watchbttest.files.FileReader.promptBlock(it) }
+            pendingFiles.clear()
+            ask(app, blocks + "\n\n" + text)
+            return
+        }
         val reflex = Reflex.match(text)
         if (reflex != null) reflex(app, text, reflex) else ask(app, text)
     }
+
+    private val pendingFiles = ArrayList<com.emir.watchbttest.files.AttachedFile>()
+
+    /** Sohbete dosya ekler: bir sonraki mesajla Claude'a gider. Ana iş parçacığında çağır. */
+    fun attach(context: Context, file: com.emir.watchbttest.files.AttachedFile) {
+        appRef = context.applicationContext
+        pendingFiles.add(file)
+        add(false, "📎 ${file.name} eklendi (${file.originalChars} karakter" + (if (file.truncated) ", uzun olduğu için ilk kısmı" else "") +
+            "). Ne yapmamı istediğini yaz.")
+    }
+
+    val pendingFileNames: List<String> get() = pendingFiles.map { it.name }
 
     /** Saatteki Evet / Hayır butonu. Bekleyen bir onay sorusu yoksa false döner. */
     fun answerFromWatch(context: Context, yes: Boolean): Boolean {
@@ -90,6 +109,7 @@ object TextChat {
         if (app != null && history.size >= 2) Memory.summarizeAsync(ArrayList(history), VoiceSession.client(app), "yazılı")
         history.clear()
         lines.clear()
+        pendingFiles.clear()
         onChange?.invoke()
     }
 
