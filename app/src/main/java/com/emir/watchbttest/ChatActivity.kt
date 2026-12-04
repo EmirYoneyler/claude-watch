@@ -123,6 +123,10 @@ class ChatActivity : AppCompatActivity() {
                 if (id == EditorInfo.IME_ACTION_SEND) { submit(); true } else false
             }
         }
+        bar.addView(TextView(this).apply {
+            text = "📎"; textSize = 18f; gravity = Gravity.CENTER
+            isClickable = true; setOnClickListener { pickFile.launch(arrayOf("text/*", "application/json", "application/xml", "application/octet-stream")) }
+        }, LinearLayout.LayoutParams(dp(36), dp(40)))
         bar.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         sendBtn = TextView(this).apply {
             text = "➤"
@@ -138,6 +142,17 @@ class ChatActivity : AppCompatActivity() {
             setMargins(dp(6), dp(6), 0, 0)
         })
         return root
+    }
+
+    private val pickFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val app = applicationContext
+        Thread {
+            val r = com.emir.watchbttest.files.FileIntake.add(app, uri)
+            runOnUiThread {
+                if (r.file != null) TextChat.attach(app, r.file) else android.widget.Toast.makeText(this, r.error ?: "Dosya eklenemedi", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }.start()
     }
 
     private fun submit() {
@@ -191,6 +206,7 @@ class ChatActivity : AppCompatActivity() {
         status.text = when {
             TextChat.waitingConfirm -> "Onayını bekliyor: evet ya da hayır yaz"
             TextChat.busy -> "Claude yazıyor…"
+            TextChat.pendingFileNames.isNotEmpty() -> "📎 ${TextChat.pendingFileNames.joinToString(", ")} · mesajınla gidecek"
             else -> "Sessiz mod"
         }
         val canSend = !TextChat.busy || TextChat.waitingConfirm

@@ -117,7 +117,7 @@ object VoiceSession {
                     RememberTool(), ForgetTool(), com.emir.watchbttest.tools.UndoDreamTool(), CancelTaskTool(), com.emir.watchbttest.tools.CreateRepoTool(), com.emir.watchbttest.tools.ScheduleCallTool(app),
                     ExplainJobTool { claude }, com.emir.watchbttest.tools.AnswerJobTool(), OpenFilePartTool(app), MarkReviewAskedTool(), com.emir.watchbttest.tools.SaveJobLessonTool(),
                     com.emir.watchbttest.tools.StartWebJobTool(), com.emir.watchbttest.tools.JobStatusTool(), com.emir.watchbttest.tools.JobNoteTool(), com.emir.watchbttest.tools.JobStopTool(),
-                    MissedNotificationsTool(app), SearchNotificationsTool(app), com.emir.watchbttest.tools.PastConversationTool(),
+                    MissedNotificationsTool(app), SearchNotificationsTool(app), com.emir.watchbttest.tools.PastConversationTool(), com.emir.watchbttest.tools.ReadAttachedFileTool(app),
                     ListEventsTool(app), AddEventTool(app), DeleteEventTool(app),
                     com.emir.watchbttest.tools.AddCourseTool(app) { claude }, com.emir.watchbttest.tools.QuizMeTool(app) { claude },
                     com.emir.watchbttest.tools.AnswerQuestionTool(app) { claude }, com.emir.watchbttest.tools.WeakTopicsTool(app),

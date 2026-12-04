@@ -74,6 +74,9 @@ class SkillsActivity : Page() {
         "Belgeler" to listOf(
             Skill("make_document", "Harcamaları Excel yap", "Bu ayki harcamalarımı Excel yap", "Arka planda hazırlanır, bitince bildirim gelir; dosya Downloads/Jarvis klasörüne kaydedilir (Aç / Paylaş). Yalnızca bildirimi gelen harcamalar tabloya girer. 'Geri al' dosyayı siler. Ana ekran → Belgeler.")
         ),
+        "Dosyalar" to listOf(
+            Skill("eklenen_dosya", "Eklediğim dosyayı oku", "Az önce eklediğim csv'yi özetle", "Metin dosyaları (txt, csv, json, md…; en fazla ${com.emir.watchbttest.files.FileLimits.MAX_BYTES / 1000} KB) telefonda eklenir: Yaz ekranında 📎, ana ekran → Dosyalar ya da Paylaş → \"Jarvis'e dosya\". Saatten dosya eklenemez; ama eklenen dosyayı sesle sorabilirsin. PDF/Word/resim okunmaz; şifre/anahtar dosyaları reddedilir.")
+        ),
         "Hafıza" to listOf(
             Skill("remember", "Hatırla", "Şunu hatırla: vizem 12 Aralık'ta"),
             Skill("past_conversation", "Önceki görüşmeyi hatırla", "Az önceki görüşmede ne önermiştin?", "Görüşme geçmişindeki tam metne bakar; son 3 saatteki görüşme zaten aklında."),
@@ -1001,5 +1004,52 @@ class PrepActivity : Page() {
             AppLog.log("Hazırlık turu (elle): $msg")
             runOnUiThread { running = false; toast(msg.take(120)); rerender() }
         }.start()
+    }
+}
+
+/**
+ * Dosyalar: Jarvis'e eklenen metin dosyaları. Ekleme yolları: bu sayfadaki düğme, Yaz ekranında 📎,
+ * herhangi bir uygulamada Paylaş → "Jarvis'e dosya". Saatten dosya seçilemez.
+ */
+class FilesActivity : Page() {
+
+    override val pageTitle = "Dosyalar"
+    private lateinit var store: com.emir.watchbttest.files.AttachedFileStore
+
+    private val pick = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val app = applicationContext
+        thread {
+            val r = com.emir.watchbttest.files.FileIntake.add(app, uri)
+            runOnUiThread { toast(if (r.file != null) "Eklendi: ${r.file.name}" else r.error ?: "Eklenemedi"); rerender() }
+        }
+    }
+
+    override fun onReady() {
+        store = com.emir.watchbttest.files.AttachedFileStore.get(this)
+        setAction("Dosya ekle") { pick.launch(arrayOf("text/*", "application/json", "application/xml", "application/octet-stream")) }
+    }
+
+    override fun render() {
+        val list = store.list()
+        setSubtitle("${list.size} dosya")
+        val top = card()
+        top.heading("Nasıl çalışır")
+        top.body("Metin dosyası (txt, csv, json, md, log, kod…; en fazla ${com.emir.watchbttest.files.FileLimits.MAX_BYTES / 1000} KB) ekle, " +
+            "Jarvis içeriğini okusun. Üç yol: sağ üstteki \"Dosya ekle\", Yaz ekranında 📎, ya da başka uygulamada Paylaş → \"Jarvis'e dosya\".\n\n" +
+            "Uzun dosyanın yalnızca ilk ${com.emir.watchbttest.files.FileLimits.MAX_CHARS} karakteri okunur. PDF, Word, resim ve ses okunmaz; " +
+            "şifre/anahtar içeren dosyalar reddedilir. Dosya telefonda kalır, silebilirsin; en fazla ${com.emir.watchbttest.files.FileLimits.MAX_FILES} dosya tutulur.\n\n" +
+            "Saatten dosya seçilemez; ama telefonda eklediğin dosyayı saatten/aramada sesle sorabilirsin (\"az önce eklediğim dosyayı özetle\").")
+        if (list.isEmpty()) { empty("Henüz eklenmiş dosya yok."); return }
+        list.forEach { f ->
+            val c = card()
+            c.meta("${date(f.time)} · ${f.originalChars} karakter" + if (f.truncated) " · kısaltıldı" else "")
+            c.heading(f.name)
+            c.body(f.text.take(600), maxLines = 8).setTextIsSelectable(true)
+            actions(c,
+                "Claude'a sor" to { startActivity(ChatActivity.intent(this, "Eklediğim ${f.name} dosyası hakkında: ")) },
+                "Sil" to { confirm("Dosya silinsin mi?", f.name, "Sil") { store.delete(f.id); rerender() } }
+            )
+        }
     }
 }
