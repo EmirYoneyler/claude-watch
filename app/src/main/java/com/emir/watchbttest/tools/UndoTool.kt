@@ -42,7 +42,11 @@ object Undoer {
 }
 
 /** "Son yaptığını geri al": günlükteki en yeni geri alınabilir değişikliği tersine çevirir. */
-class UndoLastTool(private val journal: () -> ActionJournal, private val registry: () -> ToolRegistry?) : AssistantTool {
+class UndoLastTool(
+    private val journal: () -> ActionJournal,
+    private val registry: () -> ToolRegistry?,
+    private val misunderstandings: (() -> com.emir.watchbttest.learning.MisunderstandingLog)? = null,
+) : AssistantTool {
     override val name = "undo_last"
     override val description =
         "Jarvis'in yaptığı son değişikliği geri alır: takvime eklenen/silinen etkinlik, hafıza not dosyasında yapılan " +
@@ -50,9 +54,11 @@ class UndoLastTool(private val journal: () -> ActionJournal, private val registr
             "'yanlış oldu' dediğinde çağır; 'bugün ne yaptın' sorusu için changes_today kullan. Belirli bir kaydı geri almak için " +
             "changes_today'deki numarayı entry_id olarak ver, yoksa en yenisi geri alınır. Geri almanın sonucunu (yapıldı ya da " +
             "neden yapılamadığı) Emir'e kısaca söyle. Geri alınan şeyin yeni bir kaydı tutulmaz; ikinci kez geri al denirse bir önceki işlem geri alınır, " +
-            "bunu Emir'e söyleyip onayla. Günlük 7 gün tutulur. Uygulamada: Jarvis'in yaptıkları sayfası (ana ekran)."
+            "bunu Emir'e söyleyip onayla. Günlük 7 gün tutulur. Uygulamada: Jarvis'in yaptıkları sayfası (ana ekran). " +
+            "Geri alma bir yanlış anlama sinyalidir: istek alanına Emir'in geri almaya yol açan asıl isteğini kısaca yaz (yanlış anladım defterine işlenir)."
     override val inputSchema = objectSchema(
         "entry_id" to intProp("changes_today'deki kayıt numarası; boşsa en son geri alınabilir değişiklik"),
+        "istek" to stringProp("Emir'in, geri almaya yol açan yanlış anlaşılan asıl isteği (kısa); bilmiyorsan boş"),
     )
 
     // Sesli komut zaten "geri al" demek; ek onay sorulmaz.
@@ -62,6 +68,9 @@ class UndoLastTool(private val journal: () -> ActionJournal, private val registr
         val entry = if (id > 0) j.find(id) ?: return "$id numaralı kayıt yok (7 günden eski ya da silinmiş olabilir)." else j.lastPending()
             ?: return "Geri alınacak bir değişiklik yok."
         val r = Undoer.undo(j, registry(), entry)
+        if (r.done) try {
+            misunderstandings?.invoke()?.add(com.emir.watchbttest.learning.MisunderstandingLog.UNDO, input.optString("istek"), entry.tool, entry.summary)
+        } catch (e: Exception) { /* defter hatası geri almayı bozmaz */ }
         return (if (r.done) "Geri alındı: ${entry.summary}. " else "Geri alınamadı (${entry.summary}). ") + r.message
     }
 }

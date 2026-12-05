@@ -76,6 +76,13 @@ object Briefing {
                 com.emir.watchbttest.prep.PrepStore.get(app).lastRun(), System.currentTimeMillis())?.let { parts += it }
         } catch (e: Exception) { /* sessiz */ }
 
+        // Yanlış anladım defteri: dün öğrendiğim kural, "kalsın mı?" (hata brifingi bozmaz)
+        try {
+            val log = com.emir.watchbttest.learning.MisunderstandingLog.get(app)
+            com.emir.watchbttest.learning.RuleLogic.briefingLine(
+                com.emir.watchbttest.learning.RuleBook.get(app).pending(), log.countRecent())?.let { parts += it }
+        } catch (e: Exception) { /* sessiz */ }
+
         // Staj başvuru cevapları (posta bağlıysa; hata brifingi bozmaz). Yalnızca şirket adları söylenir.
         try { com.emir.watchbttest.tools.StajReplies.briefingLine(app)?.let { parts += it } } catch (e: Exception) { /* sessiz */ }
 

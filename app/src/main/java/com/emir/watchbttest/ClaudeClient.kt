@@ -498,16 +498,21 @@ class ClaudeClient(
     private fun systemBlocks(channelNote: String): JSONArray {
         val now = SimpleDateFormat("d MMMM yyyy EEEE, HH:mm", Locale("tr", "TR")).format(Date())
         val extra = try { contextNote() } catch (e: Exception) { "" }
+        val rules = try { rulesNote() } catch (e: Exception) { "" }
         return JSONArray()
             .put(JSONObject().put("type", "text").put("text", SYSTEM_PROMPT)
                 .put("cache_control", JSONObject().put("type", "ephemeral")))
-            .put(JSONObject().put("type", "text").put("text", "Şu an: $now (Türkiye saati)." + (if (extra.isBlank()) "" else " $extra") +
+            .put(JSONObject().put("type", "text").put("text", "Şu an: $now (Türkiye saati)." + (if (extra.isBlank()) "" else " $extra") + (if (rules.isBlank()) "" else " $rules") +
                 (if (channelNote.isBlank()) "" else " $channelNote")))
     }
 
     /** Sistem mesajına her istekte eklenen güncel bilgi (ör. okunmamış haber sayısı). */
     @Volatile
     var contextNote: () -> String = { "" }
+
+    /** Emir'in onayladığı kurallar (learning/RuleBook); onay bekleyenler buraya girmez. */
+    @Volatile
+    var rulesNote: () -> String = { "" }
 
     companion object {
         private const val API_URL = "https://api.anthropic.com/v1/messages"

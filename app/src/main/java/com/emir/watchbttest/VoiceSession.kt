@@ -141,14 +141,17 @@ object VoiceSession {
                     com.emir.watchbttest.tools.CommitmentCloseTool({ com.emir.watchbttest.commitments.CommitmentStore.get(app) }, { journal }),
                     com.emir.watchbttest.tools.CommitmentPostponeTool({ com.emir.watchbttest.commitments.CommitmentStore.get(app) }, { journal }),
                     com.emir.watchbttest.tools.PrepAnswerTool({ com.emir.watchbttest.prep.PrepStore.get(app) }),
-                    com.emir.watchbttest.tools.UndoLastTool({ journal }, { ToolRegistry.current }), com.emir.watchbttest.tools.ChangesTodayTool({ journal }),
+                    com.emir.watchbttest.tools.UndoLastTool({ journal }, { ToolRegistry.current }, { com.emir.watchbttest.learning.MisunderstandingLog.get(app) }),
+                    com.emir.watchbttest.tools.ReportMisunderstandingTool({ com.emir.watchbttest.learning.MisunderstandingLog.get(app) }),
+                    com.emir.watchbttest.tools.RuleDecisionTool({ com.emir.watchbttest.learning.RuleBook.get(app) }), com.emir.watchbttest.tools.ChangesTodayTool({ journal }),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES,
                 { com.emir.watchbttest.tools.HandTools.dynamic(app) }
             )
         )
-        claude.contextNote = { Memory.context() }
+        claude.contextNote = { Memory.context() + com.emir.watchbttest.learning.RuleBook.get(app).let { r -> r.pendingNote().let { if (it.isBlank()) "" else " $it" } } }
+        claude.rulesNote = { com.emir.watchbttest.learning.RuleBook.get(app).promptBlock() }
         com.emir.watchbttest.usage.FeatureLog.setKnownTools(claude.toolNames())
     }
 
