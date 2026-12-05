@@ -43,8 +43,10 @@ class SkillsActivity : Page() {
             Skill("schedule_call", "Sonra ara", "20 dakika sonra beni ara, çamaşırı hatırlat"),
             Skill(null, "İnternet araması", "Bugün dolar kaç lira?", "Günde ${Config.WEB_SEARCH_MAX_PER_DAY} arama sınırı var."),
             Skill("end_call", "Görüşmeyi kapat", "Tamam, kapatabilirsin"),
+            Skill(null, "Canlı ses (deneme)", "Selam ver, sonra: Hava nasıl?", "Ana ekran → Canlı ses'ten aç (varsayılan kapalı; ayrı anahtar ister). Selam ve onayı canlı model anında söyler, işi Jarvis yapar; sen konuşunca hemen susar. Uzun işlerde 'Başladım, bitince haber veririm' der ve kapanır. Eski ve yeni sesin gecikme karşılaştırması aynı sayfada."),
             Skill(null, "Hızlı komutlar (refleks)", "Müziği durdur", "Saat kaç, hava nasıl, müziği durdur, 10 dakikalık zamanlayıcı kur, ne kaçırdım, panomu temizle: Claude'a gitmeden anında yapılır. " +
-                "Cümle başka bir şey de istiyorsa (\"müziği durdur ve alarm kur\", \"müziği durdurma\") Claude'a gider. Sayacı: Kullanım → Araçlar.")
+                "Cümle başka bir şey de istiyorsa (\"müziği durdur ve alarm kur\", \"müziği durdurma\") Claude'a gider. Sayacı: Kullanım → Araçlar."),
+            Skill(null, "Derin düşünme (büyük model)", "Derin düşün, bu iki teklifi karşılaştır", "Görüşmenin ilk cümlesinde \"derin düşün\" ya da \"acele etme\" dersen o görüşme boyunca büyük model konuşur; demezsen hızlı model. Görüşme ortasında model değişmez. Saatte ana ekranda \"Derin\" / \"Hızlı\" yazar; maliyeti Kullanım → Modeller'de görürsün.")
         ),
         "Takvim" to listOf(
             Skill("list_events", "Etkinlikleri oku", "Bu hafta takvimimde ne var?"),

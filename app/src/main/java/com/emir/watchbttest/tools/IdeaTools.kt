@@ -367,9 +367,25 @@ class GetPullRequestsTool : AssistantTool {
             emptyList()
         }
         val list = IdeaInbox.prs().takeLast(8).reversed()
-        if (list.isEmpty() && running.isEmpty()) return "Çalışan ya da bitmiş bir iş yok."
+        // İş kaydı kaybolsa bile (iki iş aynı anda bitince olmuştu) açık PR'lar doğrudan GitHub'dan okunur
+        val repos = (IdeaInbox.prs().map { it.optString("repo") } + Config.UPDATE_REPO).filter { it.contains('/') }.distinct().take(6)
+        val open = repos.flatMap { repo ->
+            try {
+                val r = GitHub.request("GET", "/repos/$repo/pulls?state=open&per_page=10")
+                if (!r.ok) emptyList() else {
+                    val a = org.json.JSONArray(r.body)
+                    List(a.length()) { a.getJSONObject(it) }.map {
+                        "- AÇIK PR (birleştirilmeyi bekliyor): repo=$repo pr_number=${it.optInt("number")} '${it.optString("title")}' " +
+                            "açıldı ${it.optString("created_at").take(16).replace('T', ' ')} UTC"
+                    }
+                }
+            } catch (e: Exception) { emptyList() }
+        }
+        if (list.isEmpty() && running.isEmpty() && open.isEmpty()) return "Çalışan ya da bitmiş bir iş yok."
+        val openText = if (open.isEmpty()) "Birleştirilmeyi bekleyen açık PR yok.\n"
+            else "Birleştirilmeyi bekleyen AÇIK PR'lar (GitHub'dan, kesin bilgi; Emir 'şunu birleştir' derse merge_pull_request ile bunlardan birini birleştir):\n${open.joinToString("\n")}\n"
         val head = if (running.isEmpty()) "Şu an çalışan iş yok.\n" else "Şu an çalışan işler:\n${running.joinToString("\n")}\n"
-        return head + "Biten işler (en yeni önce):\n" + list.joinToString("\n") {
+        return head + openText + "Biten işler (en yeni önce):\n" + list.joinToString("\n") {
             "- job_id=${it.optString("id")} ${it.optString("created_at").take(16)} '${it.optString("title")}' " +
                 "repo=${it.optString("repo").ifBlank { "-" }} pr_number=${it.optInt("pr_number")} " +
                 "durum=${it.optString("status")}${if (it.optBoolean("merged")) " (birleştirildi)" else ""}: " +

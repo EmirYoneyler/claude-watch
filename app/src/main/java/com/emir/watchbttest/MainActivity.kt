@@ -224,7 +224,9 @@ class MainActivity : AppCompatActivity() {
         tile(r9, "🌙", "Yarına hazırlık", "Akşam 20:00 · eksik var mı", false) { startActivity(Intent(this, PrepActivity::class.java)) }
         val r10 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         tile(r10, "📎", "Dosyalar", "Jarvis'e dosya ekle · sil", false) { startActivity(Intent(this, FilesActivity::class.java)) }
-        tile(r10, "👁", "Nöbet", "Olursa haber ver · arka planda bakar", false) { startActivity(Intent(this, NobetActivity::class.java)) }
+        tile(r10, "🎙", "Canlı ses", "Deneme · anında cevap, sözü kesilir", false) { startActivity(Intent(this, LiveVoicePage::class.java)) }
+        val r11 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        tile(r11, "👁", "Nöbet", "Olursa haber ver · arka planda bakar", false) { startActivity(Intent(this, NobetActivity::class.java)) }
         grid.addView(r4)
         grid.addView(r5)
         grid.addView(r6)
@@ -232,6 +234,7 @@ class MainActivity : AppCompatActivity() {
         grid.addView(r8)
         grid.addView(r9)
         grid.addView(r10)
+        grid.addView(r11)
         root.addView(grid)
 
         // Kullanım ve maliyet

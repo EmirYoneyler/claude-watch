@@ -12,7 +12,7 @@ import java.util.Locale
 
 /**
  * Kullanım: "Görüşmeler" (her görüşme/yazışma/rüya ayrı, süzgeçli; dokununca ayrıntı),
- * "Günler" (son 14 günün harcaması) ve "Araçlar" (son 7 günde her aracın çağrı sayısı).
+ * "Günler" (son 14 günün harcaması), "Modeller" (maliyet model başına) ve "Araçlar" (son 7 günde her aracın çağrı sayısı).
  */
 class UsageActivity : Page() {
 
@@ -37,10 +37,11 @@ class UsageActivity : Page() {
             Triple("Bugün", Usage.cents(today.cost()), "${kTok(today.tokens)} token"),
             Triple("Bu ay", Usage.cents(month.cost()), "${kTok(month.tokens)} token")
         )
-        tabs(listOf("Görüşmeler", "Günler", "Araçlar"), tab) { tab = it }
+        tabs(listOf("Görüşmeler", "Günler", "Modeller", "Araçlar"), tab) { tab = it }
         when (tab) {
             0 -> renderSessions()
             1 -> renderDays()
+            2 -> renderModels()
             else -> renderTools()
         }
     }
@@ -88,6 +89,11 @@ class UsageActivity : Page() {
             append("Önbellekten okuma: ${kTok(d.cacheRead)} (ucuz)\n")
             append("Önbelleğe yazma: ${kTok(d.cacheWrite)}\n")
             append("Çıkış: ${kTok(d.output)} token\n")
+            val models = Usage.modelsOf(s)
+            if (models.size > 1 || models.keys.any { it != Config.MODEL_FAST }) {
+                append("\nModel başına:\n")
+                models.forEach { (m, md) -> append("• ${Config.modelLabel(m)}: ${Usage.cents(md.cost())} · ${md.requests} istek · ${kTok(md.tokens)} token\n") }
+            }
             if (d.webSearches > 0) append("İnternet araması: ${d.webSearches} (~${Usage.cents(d.webSearches * Config.PRICE_WEB_SEARCH)})\n")
             append("\nTutar yaklaşık; kesin rakam Anthropic konsolunda.")
         }
@@ -117,6 +123,38 @@ class UsageActivity : Page() {
         val web = Usage.total { Usage.isToday(it) }.webSearches
         content.addView(label("Bugün $web/${Config.WEB_SEARCH_MAX_PER_DAY} internet araması. Kırmızı = günlük uyarı sınırı aşıldı. " +
             "Fikir Avcısı ve arka plan işleri aboneliğinden gider, burada sayılmaz.", 12f, Palette.MUTED), lp(top = 10))
+    }
+
+    // ---------- Modeller ----------
+
+    /** Maliyetin model başına dökümü: bugün / bu ay / son 14 gün ve geçişin ne kazandırdığı. */
+    private fun renderModels() {
+        val periods = listOf("Bugün" to { t: Long -> Usage.isToday(t) }, "Bu ay" to { t: Long -> Usage.isThisMonth(t) })
+        periods.forEach { (title, f) ->
+            val by = Usage.totalByModel(f)
+            val c = card()
+            c.meta(title)
+            if (by.isEmpty()) {
+                c.heading("Kayıt yok")
+            } else {
+                val max = by.values.maxOf { it.cost() }.takeIf { it > 0 } ?: 1.0
+                by.forEach { (m, d) ->
+                    c.meta("${Config.modelLabel(m)}  ·  ${d.requests} istek  ·  ${kTok(d.tokens)} token", Palette.SOFT)
+                    bar(c, (d.cost() / max).toFloat(), Usage.cents(d.cost()), if (m == Config.MODEL_DEEP) Palette.WARN else Palette.ACCENT)
+                }
+            }
+        }
+        // Geçişin ne kazandırdığı: görüşme başına ortalama, hızlı ve derin görüşmeler ayrı
+        val voice = Usage.sessions().filter { type(it) == 1 }
+        val deep = voice.filter { Usage.modelsOf(it).containsKey(Config.MODEL_DEEP) }
+        val fast = voice.filter { !Usage.modelsOf(it).containsKey(Config.MODEL_DEEP) }
+        fun avg(l: List<JSONObject>) = if (l.isEmpty()) "-" else Usage.cents(l.sumOf { Usage.Delta.from(it).cost() } / l.size)
+        val switches = FeatureLog.modelSwitchCount(7)
+        content.addView(label(
+            "Sesli görüşme başına ortalama: hızlı ${avg(fast)} (${fast.size} görüşme) · derin ${avg(deep)} (${deep.size} görüşme).\n" +
+                "Son 7 günde görüşme başında büyük modele $switches geçiş yapıldı. " +
+                "Geçiş yalnızca görüşmenin başında olur: görüşmenin ilk cümlesinde \"derin düşün\" ya da \"acele etme\" demen yeter.",
+            12f, Palette.MUTED), lp(top = 12))
     }
 
     // ---------- Araçlar ----------
