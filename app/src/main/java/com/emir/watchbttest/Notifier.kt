@@ -23,6 +23,8 @@ object Notifier {
     private var ideaId = 5000
     private const val ID_REPLY = 4242
     private const val ID_PREP = 4244
+    private const val ID_WATCH = 4245
+    private var watchId = 8000
     const val ID_SERVICE = 4243
 
     fun createChannels(context: Context) {
@@ -100,6 +102,31 @@ object Notifier {
             NotificationManagerCompat.from(context).notify(ID_PREP, n)
         } catch (e: SecurityException) {
             AppLog.log("Bildirim izni yok; hazırlık uyarısı gösterilemedi.")
+        }
+    }
+
+    /** Nöbet bildirimi (koşul sağlandı ya da kontrol edilemedi); dokununca Nöbet sayfası açılır. Saate de gelir. */
+    fun showWatch(context: Context, title: String, text: String) {
+        val open = PendingIntent.getActivity(
+            context, ID_WATCH,
+            Intent(context, NobetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(context, CH_REPLIES)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(watchId, n)
+            watchId = if (watchId >= 8050) 8000 else watchId + 1
+        } catch (e: SecurityException) {
+            AppLog.log("Bildirim izni yok; nöbet bildirimi gösterilemedi.")
         }
     }
 

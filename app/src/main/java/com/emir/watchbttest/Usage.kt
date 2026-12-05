@@ -111,7 +111,7 @@ object Usage {
     private val extra = ThreadLocal<Delta?>()
 
     /** [block] içinde bu iş parçacığından giden Claude istekleri görüşmeye değil, [label] adlı ayrı satıra yazılır. */
-    fun <T> separate(label: String, block: () -> T): T {
+    fun <T> separate(label: String, onDone: ((Delta) -> Unit)? = null, block: () -> T): T {
         if (extra.get() != null) return block() // iç içe çağrı: dıştaki satıra eklenir
         val d = Delta()
         extra.set(d)
@@ -120,6 +120,7 @@ object Usage {
             return block()
         } finally {
             extra.set(null)
+            try { onDone?.invoke(d) } catch (e: Exception) { }
             synchronized(this) {
                 if (::prefs.isInitialized && d.requests > 0) {
                     val entry = d.toJson().put("t", start).put("end", System.currentTimeMillis())
@@ -130,6 +131,14 @@ object Usage {
             }
         }
     }
+
+    // ---- Nöbetler: her nöbetin günlük freni (sayaçlar nöbet kaydında, mantık watches/WatchLogic'te) ----
+
+    /** Bir nöbet günde en çok bu kadar kez kontrol edilir (sayfa okuma + küçük model). */
+    const val WATCH_MAX_CHECKS_PER_DAY = 12
+
+    /** Bir nöbetin günlük küçük model token sınırı; aşılınca ertesi güne kadar kontrol edilmez. */
+    const val WATCH_MAX_TOKENS_PER_DAY = 40_000L
 
     // ---- Gece "rüya" turu: ayrı satır ----
     private val dream = Delta()

@@ -56,6 +56,12 @@ class SkillsActivity : Page() {
             Skill("hazirlik_cevap", "Hazırlık uyarısına cevap", "Tamam, hallettim", "Her akşam 20:00'de yarının etkinliklerine bakılır; eksik ya da cevapsız bir şey varsa bildirim gelir, yoksa sessiz kalır. " +
                 "\"Hallettim\" ya da \"gereksizdi\" demen uyarı eşiğini ayarlar. Ana ekran → Yarına hazırlık.")
         ),
+        "Nöbet" to listOf(
+            Skill("nobet_kur", "Nöbet kur", "Youthall'da Go stajı çıkarsa haber ver", "Jarvis ölçütü tek cümleye çevirip sana okur, onaylarsan telefon arka planda en az saatte bir sayfaya bakar; yalnızca durum gerçekten değişince bildirim gelir (saate de), 'önemli' dersen arar. " +
+                "Giriş isteyen sayfada 'kontrol edemedim' der. Ana ekran → Nöbet."),
+            Skill("nobetleri_listele", "Nöbetlerim", "Hangi nöbetlerim var?", "Her nöbetin son kontrolü, son durumu ve kaç kez haber verdiği."),
+            Skill("nobeti_kaldir", "Nöbeti kaldır", "Youthall nöbetini kaldır", "'Geri al' nöbeti geri getirir.")
+        ),
         "Bildirimler" to listOf(
             Skill("kacirdiklarim", "Ne kaçırdım?", "Son iki saatte ne kaçırdım?"),
             Skill("bildirim_ara", "Bildirimlerde ara", "Annemden mesaj geldi mi?")
@@ -1003,6 +1009,85 @@ class PrepActivity : Page() {
             }
             AppLog.log("Hazırlık turu (elle): $msg")
             runOnUiThread { running = false; toast(msg.take(120)); rerender() }
+        }.start()
+    }
+}
+
+/**
+ * Nöbet: Emir'in "şu olursa haber ver" diye bıraktığı izleme görevleri. Her nöbetin ölçütü, hangi sayfaya baktığı, son kontrolü,
+ * son görülen durumu, kaç kez haber verdiği; "şimdi bak" ve silme. Kayıt telefonda kalır (watches.json); sayfa içeriği saklanmaz.
+ */
+class NobetActivity : Page() {
+
+    override val pageTitle = "Nöbet"
+    private val busy = HashSet<Long>()
+
+    override fun onReady() {
+        VoiceSession.init(this)
+        FeatureLog.init(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        rerender()
+    }
+
+    override fun render() {
+        val store = com.emir.watchbttest.watches.WatchStore.get(this)
+        val W = com.emir.watchbttest.watches.WatchLogic
+        val now = System.currentTimeMillis()
+        val list = store.all()
+        val live = list.count { !W.isExpired(it, now) }
+        setSubtitle(if (live == 0) "Nöbet yok" else "$live nöbet açık")
+
+        val head = card()
+        head.heading("Sesle kur: \"Youthall'da Go stajı çıkarsa haber ver\"")
+        head.body("Jarvis isteğini tek cümlelik bir ölçüte çevirir, sana okur, onaylarsan telefon arka planda en az ${W.MIN_INTERVAL_MIN} dakikada bir sayfaya bakar. " +
+            "Yalnızca durum gerçekten değişince bildirim gelir (saate de); \"önemli\" dersen arar. Aynı şey iki kez bildirilmez. " +
+            "Giriş isteyen ya da okunamayan sayfada sessiz kalmaz, \"kontrol edemedim\" der. " +
+            "Her nöbet günde en çok ${Usage.WATCH_MAX_CHECKS_PER_DAY} kez bakar ve ${Usage.WATCH_MAX_TOKENS_PER_DAY / 1000} bin token harcar.")
+        head.meta("Telefon uykudayken kontrol gecikebilir. Xiaomi'de Ayarlar → Uygulamalar → Claude Watch → Pil tasarrufu → 'Kısıtlama yok' ve Otomatik başlat açık olmalı.")
+
+        section("Nöbetlerim")
+        if (list.isEmpty()) empty("Henüz nöbet yok. Saatten ya da buradan Jarvis'e \"... olursa haber ver\" de.")
+        list.forEach { w ->
+            val expired = W.isExpired(w, now)
+            val c = card(stroke = if (w.lastStatus == com.emir.watchbttest.watches.WatchStore.ERROR && !expired) Palette.WARN else null)
+            c.meta("#${w.id} · " + (if (expired) "süresi doldu" else "${date(w.expires, "d MMM")} tarihine kadar") +
+                " · ${W.intervalLabel(w.intervalMin)}" + if (w.important) " · önemli (arar)" else "")
+            c.heading(w.criterion)
+            val where = if (w.method == com.emir.watchbttest.watches.WatchStore.WEB) w.target else "El: ${w.target}"
+            c.body(where, maxLines = 2)
+            c.meta(if (w.lastCheck == 0L) "Henüz bakılmadı" else "Son kontrol ${ago(w.lastCheck)} · ${w.checks} kontrol · ${w.triggers} kez haber verdi")
+            when (w.lastStatus) {
+                com.emir.watchbttest.watches.WatchStore.ERROR -> c.meta("Kontrol edemedim: ${w.lastError}", Palette.BAD)
+                com.emir.watchbttest.watches.WatchStore.LIMIT -> c.meta("Bugünkü kontrol sınırı doldu; yarın devam eder.", Palette.WARN)
+                com.emir.watchbttest.watches.WatchStore.OK -> c.body("Son durum: ${w.lastValue.ifBlank { "özet yok" }}" +
+                    if (w.lastMet) " (ölçüt sağlanıyor)" else " (ölçüt sağlanmıyor)")
+            }
+            actions(c,
+                (if (w.id in busy) "Bakılıyor…" else "Şimdi bak") to { if (!expired) checkNow(w.id) },
+                "Sil" to { confirm("Nöbet silinsin mi?", w.criterion.take(120), "Sil") { store.remove(w.id); rerender() } })
+        }
+    }
+
+    private fun checkNow(id: Long) {
+        if (!busy.add(id)) return
+        rerender()
+        val app = applicationContext
+        Thread {
+            val msg = try {
+                val o = com.emir.watchbttest.watches.WatchRunner.checkOne(app, id, force = true)
+                when (o.kind) {
+                    com.emir.watchbttest.watches.WatchEngine.Kind.MET -> "Koşul sağlandı: ${o.message}"
+                    com.emir.watchbttest.watches.WatchEngine.Kind.FAILED, com.emir.watchbttest.watches.WatchEngine.Kind.FAILED_NOTIFY -> "Kontrol edemedim: ${o.message}"
+                    com.emir.watchbttest.watches.WatchEngine.Kind.SKIPPED -> o.message
+                    else -> "Değişiklik yok."
+                }
+            } catch (e: Exception) {
+                "Kontrol çalışmadı: ${e.message ?: e.javaClass.simpleName}"
+            }
+            runOnUiThread { busy.remove(id); toast(msg.take(120)); rerender() }
         }.start()
     }
 }
