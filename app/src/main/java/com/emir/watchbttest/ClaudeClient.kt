@@ -53,12 +53,14 @@ class ClaudeClient(
         listener: Listener,
         channelNote: String = "",
         onlyTools: Set<String>? = null,
-        channel: String = FeatureLog.VOICE
+        channel: String = FeatureLog.VOICE,
+        /** Bu görüşmenin modeli; görüşme başında bir kez seçilir ([ModelChoice]), tur başına değişmez. */
+        model: String = Config.MODEL_FAST
     ): List<String> {
         val msgs = JSONArray(history.toString()) // kopya; araç adımları buraya eklenir
         val actions = mutableListOf<String>()
         repeat(MAX_STEPS) {
-            val (content, stop) = streamWithRetry(msgs, listener, channelNote, onlyTools)
+            val (content, stop) = streamWithRetry(msgs, listener, channelNote, onlyTools, model)
             when (stop) {
                 "tool_use" -> {
                     msgs.put(JSONObject().put("role", "assistant").put("content", content))
@@ -120,7 +122,7 @@ class ClaudeClient(
 
     /** Henüz kullanıcıya hiçbir şey okunmadıysa geçici hatalarda tekrar dener. */
     private fun streamWithRetry(
-        msgs: JSONArray, listener: Listener, channelNote: String, onlyTools: Set<String>?
+        msgs: JSONArray, listener: Listener, channelNote: String, onlyTools: Set<String>?, model: String
     ): Pair<JSONArray, String> {
         var last: Exception? = null
         for (attempt in 1..MAX_ATTEMPTS) {
@@ -132,7 +134,7 @@ class ClaudeClient(
                 }
             }
             try {
-                return streamOnce(msgs, wrapped, channelNote, onlyTools)
+                return streamOnce(msgs, wrapped, channelNote, onlyTools, model)
             } catch (e: ApiException) {
                 if (!e.retryable || emitted || attempt == MAX_ATTEMPTS) throw e
                 last = e
@@ -157,12 +159,12 @@ class ClaudeClient(
      * döngüsü için cevabın tam içeriğini ve stop_reason'ı döndürür.
      */
     private fun streamOnce(
-        msgs: JSONArray, listener: Listener, channelNote: String, onlyTools: Set<String>?
+        msgs: JSONArray, listener: Listener, channelNote: String, onlyTools: Set<String>?, model: String
     ): Pair<JSONArray, String> {
         if (apiKey.isBlank()) throw ApiException("API anahtarı boş (local.properties'e ekle)", false)
 
         val body = JSONObject()
-            .put("model", Config.MODEL)
+            .put("model", model)
             .put("max_tokens", Config.MAX_TOKENS)
             .put("stream", true)
             .put("system", systemBlocks(channelNote))
@@ -269,7 +271,7 @@ class ClaudeClient(
                 reader.close()
             }
             splitter.flush()
-            recordUsage(usageIn, usageOut)
+            recordUsage(usageIn, usageOut, model)
             collectSources(blocks.values)?.let { listener.onSources(it) }
 
             // Boş metin blokları geri gönderilince API hata verir; ayıkla
@@ -328,7 +330,7 @@ class ClaudeClient(
             val code = conn.responseCode
             if (code !in 200..299) throw httpError(conn, code)
             val res = JSONObject(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
-            Usage.record(Usage.Delta.fromApi(res.optJSONObject("usage")))
+            Usage.record(Usage.Delta.fromApi(res.optJSONObject("usage"), model))
             val content = res.optJSONArray("content") ?: JSONArray()
             return (0 until content.length()).map { content.getJSONObject(it) }
                 .filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
@@ -364,7 +366,7 @@ class ClaudeClient(
                 .put("messages", messages).put("container", container)
                 .put("tools", JSONArray().put(JSONObject().put("type", "code_execution_20260521").put("name", "code_execution")))
             val res = withBetaFallback { betas -> postDoc(body, betas) }
-            Usage.record(Usage.Delta.fromApi(res.optJSONObject("usage")))
+            Usage.record(Usage.Delta.fromApi(res.optJSONObject("usage"), model))
             res.optJSONObject("container")?.optString("id")?.takeIf { it.isNotBlank() }?.let { containerId = it }
             val content = res.optJSONArray("content") ?: JSONArray()
             collectFileIds(content, ids)
@@ -451,8 +453,8 @@ class ClaudeClient(
     }
 
     /** Akışta usage iki parça gelir: başta giriş/önbellek, sonda çıkış ve araç kullanımı (birikimli). */
-    private fun recordUsage(start: JSONObject?, end: JSONObject?) {
-        val d = Usage.Delta.fromApi(start)
+    private fun recordUsage(start: JSONObject?, end: JSONObject?, model: String) {
+        val d = Usage.Delta.fromApi(start, model)
         end?.let { e ->
             if (e.has("output_tokens")) d.output = e.optLong("output_tokens")
             if (e.has("input_tokens")) d.input = e.optLong("input_tokens")

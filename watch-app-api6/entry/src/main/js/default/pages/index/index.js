@@ -86,6 +86,8 @@ export default {
         status: 'Bağlanıyor...',
         linked: false,
         costLine: '',
+        costBase: '',
+        modelTag: '',
         homeHint: 'Telefon bekleniyor',
         rows: [],
         asking: false,
@@ -255,10 +257,19 @@ export default {
         } else if (kind === 'S') {
             this.status = text;
         } else if (kind === 'K') {
-            this.costLine = text;
+            this.costBase = text;
+            this.refreshCost();
+        } else if (kind === 'M') {
+            this.modelTag = text;
+            this.refreshCost();
         } else if (kind === 'B') {
             this.showPanel(text);
         }
+    },
+
+    // Ana ekrandaki küçük satır: konuşulan model ("Derin" / "Hızlı") + harcama
+    refreshCost() {
+        this.costLine = this.modelTag ? this.modelTag + ' · ' + this.costBase : this.costBase;
     },
 
     addMessage(mine, text) {
