@@ -193,6 +193,11 @@
             android:label="Hafıza" />
 
         <activity
+            android:name=".LiveVoicePage"
+            android:exported="false"
+            android:label="Canlı ses" />
+
+        <activity
             android:name=".SkillsActivity"
             android:exported="false"
             android:label="Yetenekler" />

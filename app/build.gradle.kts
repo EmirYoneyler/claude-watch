@@ -27,6 +27,7 @@ android {
         buildConfigField("String", "ANTHROPIC_API_KEY", "\"${localProps.getProperty("ANTHROPIC_API_KEY", "")}\"")
         // Huawei uygulama kimliği (AGC -> proje ayarları -> App ID). Wear Engine izni bununla doğrulanır.
         manifestPlaceholders["hmsAppId"] = localProps.getProperty("HMS_APP_ID", "")
+        buildConfigField("String", "LIVE_VOICE_API_KEY", "\"${localProps.getProperty("LIVE_VOICE_API_KEY", "")}\"")
         buildConfigField("String", "GITHUB_TOKEN", "\"${localProps.getProperty("GITHUB_TOKEN", "")}\"")
     }
     buildFeatures {
@@ -65,6 +66,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // Jarvis'in "elleri" (küçük JS betikleri) ayrı bir süreçteki yalıtılmış JS motorunda çalışır
     implementation("androidx.javascriptengine:javascriptengine:1.1.1")
+    // Canlı ses (voice/LiveVoice.kt): WebSocket istemcisi
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.huawei.hms:wearengine:5.0.1.302")
     // Gmail salt-okunur izni için Google Identity Services AuthorizationClient
     implementation("com.google.android.gms:play-services-auth:21.6.0")

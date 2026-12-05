@@ -39,6 +39,9 @@ import com.emir.watchbttest.tools.MarkReviewAskedTool
 import com.emir.watchbttest.tools.OpenFilePartTool
 import com.emir.watchbttest.tools.ToolRegistry
 import com.emir.watchbttest.tools.WeatherTool
+import com.emir.watchbttest.usage.FeatureLog
+import com.emir.watchbttest.voice.LiveBridge
+import com.emir.watchbttest.voice.LiveVoice
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -88,7 +91,14 @@ object VoiceSession {
     private var fillerSaid = false
     private var utteranceSeq = 0
     private var hangUpAfterTurn = false
+    /** Ölçüm: ses tanıma Emir'in sustuğunu bildirdiği an (ms); ilk ses çıkınca süre FeatureLog'a yazılır. */
+    private var heardEndAt = 0L
     private val answer = StringBuilder()
+
+    // ---- Canlı ses (deneme, varsayılan kapalı; bkz. voice/LiveVoice.kt) ----
+    private var live: LiveVoice? = null
+    private var liveBridge: LiveBridge? = null
+    private var liveReady = false
 
     // ---- Onay bekleyen işlem ----
     private var pendingConfirm: CompletableFuture<Boolean>? = null
@@ -100,7 +110,7 @@ object VoiceSession {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
-        speaker = Speaker(app) { id -> main.post { onUtteranceDone(id) } }
+        speaker = Speaker(app, onStart = { id -> main.post { onUtteranceStart(id) } }) { id -> main.post { onUtteranceDone(id) } }
         music = MusicTool(app)
         IdeaInbox.init(app)
         Memory.init(app)
@@ -177,7 +187,10 @@ object VoiceSession {
                 val pitch = IdeaInbox.takePitch()
                 val carried = handoff?.takeIf { System.currentTimeMillis() - it.first < HANDOFF_MS }?.second
                 handoff = null
-                if (pitch == null && carried != null) {
+                if (pitch == null && carried == null && Config.Live.usable(app)) {
+                    // Canlı ses açık: selam ve dinleme canlı modelde. Fikir/devam görüşmeleri her zamanki döngüyle yürür.
+                    startLive()
+                } else if (pitch == null && carried != null) {
                     // Yazışmadan geçildi: konuşmanın devamı
                     history.addAll(carried)
                     modelChoice.reset(startLocked = true) // devralınan konuşma hızlı modelle sürdü; ortada geçilmez
@@ -204,6 +217,14 @@ object VoiceSession {
         speaker.stop()
         pendingConfirm?.complete(false)
         pendingConfirm = null
+        live?.let { l ->
+            live = null
+            l.stop()
+            // Hafıza özeti ve kullanım etiketi için canlı görüşmenin metni geçmişe girer
+            liveBridge?.transcript()?.let { history.addAll(it) }
+        }
+        liveBridge?.reset()
+        liveReady = false
         AppLog.log("=== Sohbet bitti ===")
         Usage.endSession(
             history.firstOrNull { it.optString("role") == "user" && !it.optString("content").startsWith("[") }
@@ -342,7 +363,7 @@ object VoiceSession {
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
+                override fun onEndOfSpeech() { main.post { markHeardEnd() } }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
@@ -418,6 +439,59 @@ object VoiceSession {
                 checkTurnEnd()
             }
         }
+    }
+
+    // ---------- Canlı ses ----------
+
+    private fun startLive() {
+        val bridge = LiveBridge(
+            reflex = { text ->
+                Reflex.match(text)?.let { m -> Reflex.run(app, m, FeatureLog.VOICE)?.speech }
+            },
+            askClaude = { msgs, l -> claude.ask(msgs, l) },
+            isYes = { isYes(it) },
+            // Onay cevabı kısa olur ("evet", "hayır yapma"); uzun cümle yeni bir istektir
+            isConfirmAnswer = { it.trim().split(Regex("\\s+")).size <= 4 }
+        )
+        liveBridge = bridge
+        liveReady = false
+        val v = LiveVoice(app, bridge, object : LiveVoice.Listener {
+            override fun onReady() { main.post { liveReady = true } }
+
+            override fun onInterrupted() {
+                // Emir araya girdi: eski Speaker sırası da kalmasın
+                main.post { speaker.stop() }
+            }
+
+            override fun onEnded(reason: String, longJob: Boolean) {
+                main.post {
+                    live = null
+                    if (!active) return@post
+                    if (!liveReady) {
+                        // Hiç bağlanamadı: her zamanki sesli döngüye dön
+                        AppLog.log("Canlı ses açılamadı ($reason); normal sesle devam.")
+                        say("Canlı ses açılamadı, normal sesle devam ediyorum. Dinliyorum.", ID_LISTEN)
+                    } else {
+                        hangUp()
+                    }
+                }
+            }
+        })
+        live = v
+        AppLog.log("Canlı ses açık: bu görüşme canlı modelle yürüyor.")
+        v.start(Config.Live.apiKey(app))
+    }
+
+    /** Ses tanıma Emir'in sustuğunu bildirdi; ilk ses çıkınca süre ölçülür. */
+    private fun markHeardEnd() {
+        heardEndAt = System.currentTimeMillis()
+    }
+
+    private fun onUtteranceStart(id: String) {
+        val t = heardEndAt
+        if (t == 0L || !id.startsWith("t")) return
+        heardEndAt = 0
+        FeatureLog.recordMetric(FeatureLog.M_FIRST_SOUND, System.currentTimeMillis() - t, FeatureLog.ENGINE_CLASSIC)
     }
 
     // ---------- Claude'a soru ----------
