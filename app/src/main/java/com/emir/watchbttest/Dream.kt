@@ -136,6 +136,8 @@ object Dream {
         val started = System.currentTimeMillis()
         // Söz defteri adımı: hata ya da kapalı mod gece turunun geri kalanını etkilemez
         try { extractCommitments(context, claude, started) } catch (e: Exception) { AppLog.log("Söz ayıklama başarısız: ${e.message}") }
+        // Yanlış anladım defteri adımı: hata ya da kapalı mod gece turunun geri kalanını etkilemez
+        try { learnRules(context, claude, started) } catch (e: Exception) { AppLog.log("Kural önerme başarısız: ${e.message}") }
         val facts = Memory.factEntries()
         val notes = Memory.noteList()
         val day = readArr(dayFile)
@@ -218,6 +220,33 @@ object Dream {
             "Söz defterine ${added.size} söz eklendi: " + added.joinToString("; ") { it.what }.take(120), added.map { it.id }
         )
         AppLog.log("Söz defteri: ${added.size} yeni söz (${added.count { it.verify }} teyit bekliyor).")
+    }
+
+    /**
+     * Yanlış anladım defteri adımı: son 24 saatin işlenmemiş kayıtlarından en fazla 3 kısa genel kural önerir ve
+     * kurallar.md'ye "onay bekliyor" olarak yazar (Emir sabah onaylamadıkça devreye girmez). En az [com.emir.watchbttest.learning.RuleLogic.MIN_EVENTS]
+     * kayıt yoksa Claude çağrılmaz; Claude'un 'kanit' sayısı 2'den azsa öneri atılır (tek olaydan kural çıkmaz).
+     * Kayıt dışı mod açıksa kayıtlar silinir.
+     */
+    private fun learnRules(context: Context, claude: ClaudeClient, now: Long) {
+        val log = com.emir.watchbttest.learning.MisunderstandingLog.get(context)
+        val entries = log.unlearned().filter { it.time <= now }
+        if (entries.isEmpty()) return
+        if (com.emir.watchbttest.tools.OffRecord.isOn(context)) { log.clear(); return }
+        if (entries.size < com.emir.watchbttest.learning.RuleLogic.MIN_EVENTS) return // az kayıt: bekle, yarın birikebilir
+        val book = com.emir.watchbttest.learning.RuleBook.get(context)
+        if (book.pending().size >= com.emir.watchbttest.learning.RuleBook.MAX_PENDING ||
+            book.approved().size >= com.emir.watchbttest.learning.RuleBook.MAX_APPROVED) return
+        Usage.beginDream()
+        val raw = try {
+            claude.complete(Config.MEMORY_MODEL, com.emir.watchbttest.learning.RuleLogic.SYSTEM,
+                com.emir.watchbttest.learning.RuleLogic.userPrompt(entries, book.all().map { it.text }), 600)
+        } finally {
+            Usage.endDream()
+        }
+        val added = book.propose(com.emir.watchbttest.learning.RuleLogic.parse(raw))
+        log.markLearned(entries.map { it.id })
+        AppLog.log("Yanlış anladım defteri: ${entries.size} kayıttan ${added.size} kural önerildi (onay bekliyor).")
     }
 
     private fun timeFmt(t: Long) = SimpleDateFormat("d MMM HH:mm", Locale("tr", "TR")).format(Date(t))

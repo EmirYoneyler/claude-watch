@@ -139,7 +139,9 @@ class SkillsActivity : Page() {
         ),
         "Geri al" to listOf(
             Skill("undo_last", "Son yaptığını geri al", "Jarvis, son yaptığını geri al", "Takvim, not dosyaları, pano ve henüz başlamamış devredilen iş geri alınır. Ana ekran → Jarvis'in yaptıkları sayfasında her satırda Geri al düğmesi var."),
-            Skill("changes_today", "Bugün neyi değiştirdin", "Bugün takvimde neyi değiştirdin?", "Kayıtlar 7 gün tutulur.")
+            Skill("changes_today", "Bugün neyi değiştirdin", "Bugün takvimde neyi değiştirdin?", "Kayıtlar 7 gün tutulur."),
+            Skill("yanlis_anladim", "Bunu yanlış anladın", "Bunu yanlış anladın, saat 9 derken sabahı kastettim", "Jarvis bunu yanlış anladım defterine yazar; \"geri al\" da deftere işlenir. Gece turu en az iki kayıtta ortak örüntü görürse en fazla 3 kısa kural önerir; sabah brifinginde \"kalsın mı?\" diye sorar. Ana ekran → Hafıza → Kurallar."),
+            Skill("kural_karari", "Önerilen kural: kalsın / sil", "Kalsın", "Yalnızca onayladığın kurallar Jarvis'in aklına girer. \"Sil\" dersen kural silinir. Ana ekran → Hafıza → Kurallar sekmesinde de onaylanır ve silinir.")
         ),
         "Kendiliğinden çalışanlar" to listOf(
             Skill(null, "Sabah brifingi", "", "Her sabah 08:30'da saate: takvim, rüya sonucu, bildirimler, harcama, yeni staj başvuru cevapları (Posta bağlıysa)."),

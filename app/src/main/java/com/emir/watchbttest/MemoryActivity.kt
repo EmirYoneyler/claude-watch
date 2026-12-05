@@ -30,11 +30,12 @@ class MemoryActivity : Page() {
         val facts = Memory.factEntries()
         val notes = Memory.noteList()
         setSubtitle("${facts.size} bilgi · ${notes.size} not · yalnızca bu telefonda")
-        tabs(listOf("Bilgiler", "Notlar", "Rüyalar", "Dosyalar"), tab) { tab = it }
+        tabs(listOf("Bilgiler", "Notlar", "Rüyalar", "Dosyalar", "Kurallar"), tab) { tab = it }
         when (tab) {
             0 -> renderFacts(facts)
             1 -> { renderNotes(notes); renderLearned(); renderLessons() }
             2 -> renderDreams()
+            4 -> renderRules()
             else -> renderFiles()
         }
     }
@@ -187,6 +188,63 @@ class MemoryActivity : Page() {
         }
     }
 
+    // ---------- Kurallar ve yanlış anladım defteri ----------
+
+    private fun renderRules() {
+        val book = com.emir.watchbttest.learning.RuleBook.get(this)
+        val log = com.emir.watchbttest.learning.MisunderstandingLog.get(this)
+        val pending = book.pending()
+        val approved = book.approved()
+        content.addView(label("Jarvis seni yanlış anladığında (\"geri al\" ya da \"bunu yanlış anladın\") not düşer. Gece turu en az iki kayıtta ortak " +
+            "örüntü görürse en fazla 3 kısa kural önerir. Önerilenler sen onaylayana kadar devreye girmez; en fazla " +
+            "${com.emir.watchbttest.learning.RuleBook.MAX_APPROVED} onaylı kural tutulur.", 13f, Palette.MUTED), lp(top = 12))
+
+        section("Onay bekliyor", "Sabah brifinginde sorulur; \"kalsın\" ya da \"sil\" diyerek de yönetebilirsin.")
+        if (pending.isEmpty()) empty("Onay bekleyen kural yok.")
+        pending.forEach { r ->
+            val c = card()
+            c.meta("Onay bekliyor", Palette.WARN)
+            c.body(r.text).setTextColor(Palette.TEXT)
+            actions(c,
+                "Kalsın" to {
+                    try { book.approve(r.no); toast("Kural devrede") } catch (e: com.emir.watchbttest.learning.RuleBook.LimitReached) { toast(e.message ?: "Sınır dolu") }
+                    rerender()
+                },
+                "Sil" to { book.remove(r.no, onlyPending = true); rerender() }
+            )
+        }
+
+        section("Onaylı kurallar", "Jarvis her görüşmede bunları bilir.")
+        if (approved.isEmpty()) empty("Henüz onaylı kural yok.")
+        approved.forEach { r ->
+            val c = card()
+            c.meta("Devrede", Palette.ACCENT)
+            c.body(r.text).setTextColor(Palette.TEXT)
+            actions(c, "Sil" to { confirm("Kural silinsin mi?", r.text, "Sil") { book.remove(r.no); rerender() } })
+        }
+
+        val entries = log.all().reversed()
+        section("Yanlış anladım defteri", "Son 7 günün kayıtları; yalnızca bu telefonda.")
+        if (entries.isEmpty()) empty("Kayıt yok.")
+        entries.forEach { e ->
+            val c = card()
+            c.meta("${date(e.time)}  ·  ${com.emir.watchbttest.learning.MisunderstandingLog.triggerLabel(e.trigger)}" + if (e.learned) "  ·  işlendi" else "")
+            c.body(listOf(
+                e.request.takeIf { it.isNotBlank() }?.let { "İstek: $it" },
+                e.tool.takeIf { it.isNotBlank() }?.let { "Araç: $it" },
+                e.correction.takeIf { it.isNotBlank() }?.let { "Düzeltme: $it" },
+            ).filterNotNull().joinToString("\n"))
+            actions(c, "Sil" to { log.delete(e.id); rerender() })
+        }
+        if (entries.isNotEmpty() || book.all().isNotEmpty()) {
+            val c = card()
+            actions(c,
+                "Defteri temizle" to { confirm("Defter temizlensin mi?", "Bütün yanlış anladım kayıtları silinir (kurallar kalır).", "Temizle") { log.clear(); rerender() } },
+                "Bütün kuralları sil" to { confirm("Bütün kurallar silinsin mi?", "Onaylı ve onay bekleyen kuralların hepsi silinir.", "Hepsini sil") { book.clear(); rerender() } }
+            )
+        }
+    }
+
     // ---------- Not dosyaları ----------
 
     private fun renderFiles() {
@@ -211,6 +269,7 @@ class MemoryActivity : Page() {
     companion object {
         private const val EXTRA_TAB = "tab"
         const val TAB_DREAMS = 2
+        const val TAB_RULES = 4
         fun intent(context: Context, tab: Int = 0): Intent = Intent(context, MemoryActivity::class.java).putExtra(EXTRA_TAB, tab)
     }
 }

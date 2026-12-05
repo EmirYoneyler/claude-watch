@@ -27,6 +27,10 @@ class MemoryTool(private val root: File, private val journal: ActionJournal? = n
             val command = input.optString("command")
             // Değiştiren komutlardan önce dokunulacak dosyaların eski hâli alınır (geri alma için)
             val keys = if (journal != null) touched(command, input) else emptyList()
+            // Kurallar dosyasını yalnızca Emir onaylar (uygulama sayfası / kural_karari); Claude'un memory aracı değiştiremez
+            if (touched(command, input).any { it.trim().substringAfterLast('/') == "kurallar.md" }) {
+                return@synchronized "Error: kurallar.md bu araçla değiştirilemez; kurallar yalnızca Emir'in onayıyla değişir."
+            }
             val before = if (keys.isEmpty()) null else snapshot(keys)
             val result = when (command) {
                 "view" -> view(input.optString("path"), input.optJSONArray("view_range")?.let { it.optInt(0) to it.optInt(1, -1) })

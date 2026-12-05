@@ -298,6 +298,7 @@ class MainActivity : AppCompatActivity() {
         dreamButton = primaryButton(mem, "Şimdi rüya gör") { dreamNow() }
         actions(mem,
             "Rüya geçmişi" to { startActivity(MemoryActivity.intent(this, MemoryActivity.TAB_DREAMS)) },
+            "Kurallar" to { startActivity(MemoryActivity.intent(this, MemoryActivity.TAB_RULES)) },
             "Son rüyayı geri al" to { confirmUndo() }
         )
 
