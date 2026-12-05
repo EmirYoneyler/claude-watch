@@ -22,10 +22,12 @@ object Memory {
     private const val MAX_LEARNED = 30
     private const val MAX_LESSONS = 30
     private lateinit var prefs: SharedPreferences
+    private lateinit var appCtx: Context
     private val fmt = SimpleDateFormat("d MMM HH:mm", Locale("tr", "TR"))
     private val ready get() = ::prefs.isInitialized
 
     fun init(context: Context) {
+        appCtx = context.applicationContext
         if (ready) return
         prefs = context.applicationContext.getSharedPreferences("claude_memory", Context.MODE_PRIVATE)
         Dream.init(context)
@@ -163,6 +165,10 @@ object Memory {
                         .append(if (body.length > 3000) "…" + body.takeLast(3000) else body).append(". ")
                 }
             }
+        }
+        com.emir.watchbttest.files.AttachedFileStore.get(appCtx).list().take(5).takeIf { it.isNotEmpty() }?.let { fl ->
+            sb.append("Emir'in Jarvis'e eklediği dosyalar (içeriği için eklenen_dosya aracını çağır): ")
+                .append(fl.joinToString(", ") { it.name.replace(Regex("[\\r\\n]"), " ") }).append(". ")
         }
         sb.append("Daha eski görüşmelerde ne konuşulduğu sorulursa past_conversation aracıyla tam metne bak; " +
             "notlarında bulamadın diye bir şeyi söylemediğini iddia etme. ")

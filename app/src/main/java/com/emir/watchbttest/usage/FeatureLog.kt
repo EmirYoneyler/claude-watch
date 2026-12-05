@@ -16,6 +16,12 @@ object FeatureLog {
     /** Refleks katmanının (Claude'a gitmeden cevaplanan komut) sayaç kaydı; araç listesinde görünmez. */
     const val REFLEX = "refleks"
 
+    /** Görüşme başında hızlı modelden büyük modele geçildi; araç değil sayaçtır, araç listesinde görünmez. */
+    const val MODEL_SWITCH = "model_switch"
+
+    /** Araç olmayan sayaç kayıtları: araç satırlarına, çağrı ve hata sayılarına karışmaz. */
+    private val COUNTERS = setOf(REFLEX, MODEL_SWITCH)
+
     /** Elin zamanlanmış/sayfadan çalışması (Claude araç olarak çağırınca el_<ad> yazılır); yalnızca sayaç. */
     const val HAND_AUTO = "el_otomatik"
 
@@ -72,21 +78,21 @@ object FeatureLog {
     @Synchronized
     fun counts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
         val since = now - days * DAY_MS
-        return entries.filter { it.time >= since && it.tool != REFLEX }.groupingBy { it.tool }.eachCount()
+        return entries.filter { it.time >= since && it.tool !in COUNTERS }.groupingBy { it.tool }.eachCount()
     }
 
     /** Son [days] günde araç başına hatalı çağrı sayısı. */
     @Synchronized
     fun errorCounts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
         val since = now - days * DAY_MS
-        return entries.filter { it.time >= since && !it.ok && it.tool != REFLEX }.groupingBy { it.tool }.eachCount()
+        return entries.filter { it.time >= since && !it.ok && it.tool !in COUNTERS }.groupingBy { it.tool }.eachCount()
     }
 
     /** Son [days] günde ses / yazı oturumu başına toplam çağrı. */
     @Synchronized
     fun channelCounts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
         val since = now - days * DAY_MS
-        return entries.filter { it.time >= since && it.tool != REFLEX }.groupingBy { it.channel }.eachCount()
+        return entries.filter { it.time >= since && it.tool !in COUNTERS }.groupingBy { it.channel }.eachCount()
     }
 
     /** Son [days] günde Claude'a gitmeden refleksle cevaplanan komut sayısı. */
@@ -94,6 +100,13 @@ object FeatureLog {
     fun reflexCount(days: Int = 7, now: Long = System.currentTimeMillis()): Int {
         val since = now - days * DAY_MS
         return entries.count { it.time >= since && it.tool == REFLEX }
+    }
+
+    /** Son [days] günde görüşme başında büyük modele geçiş sayısı. */
+    @Synchronized
+    fun modelSwitchCount(days: Int = 7, now: Long = System.currentTimeMillis()): Int {
+        val since = now - days * DAY_MS
+        return entries.count { it.time >= since && it.tool == MODEL_SWITCH }
     }
 
     /** Bilinen araç adlarını saklar; ekran, hiç çağrılmayanları bununla bulur. */

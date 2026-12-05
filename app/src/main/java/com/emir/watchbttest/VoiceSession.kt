@@ -81,6 +81,8 @@ object VoiceSession {
     private var listening = false
     private var emptyTries = 0
     private val history = ArrayList<JSONObject>()
+    /** Bu görüşmenin modeli: başta seçilir, ortada değişmez. */
+    private val modelChoice = ModelChoice()
 
     // ---- Tur durumu (yalnızca ana iş parçacığı) ----
     private var turn = 0
@@ -127,7 +129,7 @@ object VoiceSession {
                     RememberTool(), ForgetTool(), com.emir.watchbttest.tools.UndoDreamTool(), CancelTaskTool(), com.emir.watchbttest.tools.CreateRepoTool(), com.emir.watchbttest.tools.ScheduleCallTool(app),
                     ExplainJobTool { claude }, com.emir.watchbttest.tools.AnswerJobTool(), OpenFilePartTool(app), MarkReviewAskedTool(), com.emir.watchbttest.tools.SaveJobLessonTool(),
                     com.emir.watchbttest.tools.StartWebJobTool(), com.emir.watchbttest.tools.JobStatusTool(), com.emir.watchbttest.tools.JobNoteTool(), com.emir.watchbttest.tools.JobStopTool(),
-                    MissedNotificationsTool(app), SearchNotificationsTool(app), com.emir.watchbttest.tools.PastConversationTool(),
+                    MissedNotificationsTool(app), SearchNotificationsTool(app), com.emir.watchbttest.tools.PastConversationTool(), com.emir.watchbttest.tools.ReadAttachedFileTool(app),
                     ListEventsTool(app), AddEventTool(app), DeleteEventTool(app),
                     com.emir.watchbttest.tools.AddCourseTool(app) { claude }, com.emir.watchbttest.tools.QuizMeTool(app) { claude },
                     com.emir.watchbttest.tools.AnswerQuestionTool(app) { claude }, com.emir.watchbttest.tools.WeakTopicsTool(app),
@@ -175,6 +177,8 @@ object VoiceSession {
         music.clearPending()
         AppLog.log("=== Sohbet başladı ===")
         Usage.beginSession()
+        modelChoice.reset()
+        WatchLink.model(ModelChoice.watchLabel(modelChoice.model))
         WatchLink.status("Görüşme sürüyor")
         // Saatin ses kanalının oturması için kısa bir bekleme
         main.postDelayed({
@@ -189,6 +193,7 @@ object VoiceSession {
                 } else if (pitch == null && carried != null) {
                     // Yazışmadan geçildi: konuşmanın devamı
                     history.addAll(carried)
+                    modelChoice.reset(startLocked = true) // devralınan konuşma hızlı modelle sürdü; ortada geçilmez
                     trimHistory()
                     say("Yazışmamıza devam edelim, dinliyorum.", ID_LISTEN)
                 } else if (pitch != null) {
@@ -228,6 +233,7 @@ object VoiceSession {
         Memory.summarizeAsync(ArrayList(history), claude)
         updateMemoryAsync(ArrayList(history))
         WatchLink.status("Hazır")
+        WatchLink.model("")
         WatchLink.cost()
         main.postDelayed({ releaseAudio() }, 300)
         // İstenen şarkı varsa görüşme kapandıktan sonra çal
@@ -502,11 +508,13 @@ object VoiceSession {
         trimHistory()
         val msgs = JSONArray(history)
         val started = System.currentTimeMillis()
+        val model = modelChoice.forTurn(text, com.emir.watchbttest.usage.FeatureLog.VOICE)
+        WatchLink.model(ModelChoice.watchLabel(model))
 
         thread(name = "claude-turn-$myTurn") {
             var actions: List<String> = emptyList()
             val error = try {
-                actions = claude.ask(msgs, listenerFor(myTurn))
+                actions = claude.ask(msgs, listenerFor(myTurn), model = model)
                 null
             } catch (e: Exception) {
                 e

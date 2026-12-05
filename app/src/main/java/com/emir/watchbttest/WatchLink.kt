@@ -23,6 +23,7 @@ import com.huawei.wearengine.p2p.SendCallback
  *                     "YES" / "NO" (onay sorusunun cevabı), "W|..." (saatten yazılan mesaj),
  *                     "GALLERY" (son fotoğraflar), "VIEW|id|zoom|cx|cy" (fotoğrafın bir bölgesi)
  *   telefon -> saat:  ... "K|..." (ana ekrandaki harcama satırı)
+ *                     "M|Hızlı" / "M|Derin" görüşmenin modeli (görüşme bitince "M|" boş: etiketi gizle)
  */
 object WatchLink {
 
@@ -174,6 +175,14 @@ object WatchLink {
         send('K', Usage.todayLine() + last)
     }
 
+    /** Saatte hangi modelle konuşulduğu: "M|Hızlı", "M|Derin" ya da boş (görüşme yok). */
+    fun model(label: String) {
+        modelLabel = label
+        send('M', label)
+    }
+
+    @Volatile private var modelLabel = ""
+
     /** Jarvis panosu: "B|başlık\netiket\tdeğer\n..." (en çok 6 satır; saat kart olarak gösterir). */
     fun panel(st: com.emir.watchbttest.widgets.Panel.State) = send('B', panelText(st))
 
@@ -277,6 +286,7 @@ object WatchLink {
         }
         main.postDelayed({
             status(if (VoiceSession.active) "Görüşme sürüyor" else "Hazır")
+            send('M', if (VoiceSession.active) modelLabel else "")
             cost()
             try { panel(com.emir.watchbttest.widgets.Panel.state(app)) } catch (e: Exception) { AppLog.log("Pano saate gönderilemedi: ${e.message}") }
         }, 300L * (items.size + 1))

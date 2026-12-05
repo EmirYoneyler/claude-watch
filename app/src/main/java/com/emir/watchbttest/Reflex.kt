@@ -79,6 +79,23 @@ object Reflex {
         return null
     }
 
+    // ---------- Model seçimi ("derin düşün" / "acele etme") ----------
+
+    /** Büyük modeli isteyen ifadeler (sözcük dizisi olarak; "derin düşünme" gibi olumsuzlar eşleşmez). */
+    private val DEEP_PHRASES = listOf(
+        listOf("derin", "düşün"), listOf("derin", "düşünerek"), listOf("iyice", "düşün"), listOf("iyi", "düşün"),
+        listOf("uzun", "uzun", "düşün"), listOf("dikkatlice", "düşün"), listOf("acele", "etme"), listOf("acele", "etmeden")
+    )
+
+    /**
+     * Cümlede "derin düşün", "acele etme" gibi bir ifade var mı? Refleks komutu değildir ([match] bunu
+     * eşleştirmez); görüşmenin ilk cümlesinde söylenirse o görüşme büyük modelle yürür ([ModelChoice]).
+     */
+    fun wantsDeep(raw: String): Boolean {
+        val words = norm(raw).trim().split(' ').filter { it.isNotEmpty() && it != "," }
+        return DEEP_PHRASES.any { p -> (0..words.size - p.size).any { i -> words.subList(i, i + p.size) == p } }
+    }
+
     /** Anlamı değiştirmeyen nazik sözcükler: çıkarılınca kalan kalıp tam eşleşmeli. */
     private val FILLERS = setOf("lütfen", "hey", "jarvis", "bi", "bir", "şunu", "bana", "şimdi", "rica", "ediyorum", "eder", "misin", "musun", "mısın", "müsün", "acaba")
 

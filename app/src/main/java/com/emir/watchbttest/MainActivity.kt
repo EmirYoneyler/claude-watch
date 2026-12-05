@@ -222,6 +222,7 @@ class MainActivity : AppCompatActivity() {
         tile(r9, "🌐", "Web eli", "Siteye girer · ekran görüntüsü", false) { startActivity(Intent(this, WebActivity::class.java)) }
         tile(r9, "🌙", "Yarına hazırlık", "Akşam 20:00 · eksik var mı", false) { startActivity(Intent(this, PrepActivity::class.java)) }
         val r10 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        tile(r10, "📎", "Dosyalar", "Jarvis'e dosya ekle · sil", false) { startActivity(Intent(this, FilesActivity::class.java)) }
         tile(r10, "🎙", "Canlı ses", "Deneme · anında cevap, sözü kesilir", false) { startActivity(Intent(this, LiveVoicePage::class.java)) }
         grid.addView(r4)
         grid.addView(r5)

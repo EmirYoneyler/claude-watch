@@ -42,21 +42,39 @@ object Config {
     }
 
     // ---- Claude ----
-    /** Hızlı ve ucuz model. Daha zeki cevap için "claude-sonnet-5-5" yapılabilir. */
-    const val MODEL = "claude-haiku-5-5" // daha akıllı ama birkaç kat pahalı: "claude-sonnet-5-5"
+    /** Varsayılan hızlı ve ucuz model: her görüşme bununla başlar. */
+    const val MODEL_FAST = "claude-haiku-5-5"
+    /** Büyük model: görüşmenin başında "derin düşün" / "acele etme" denirse o görüşme boyunca kullanılır. */
+    const val MODEL_DEEP = "claude-sonnet-5-5"
     /**
      * API bir üst sınır istiyor; pratikte sınırsız olacak kadar yüksek tutuldu.
      * Cevabın uzunluğunu sistem mesajı belirler. Kullanılmayan kısım ücretlendirilmez.
      */
     const val MAX_TOKENS = 16000
+
+    /** Bir modelin fiyatı (dolar / 1 milyon token). */
+    class Price(val input: Double, val output: Double, val cacheWrite: Double, val cacheRead: Double)
+
+    private val PRICE_HAIKU = Price(0.10, 0.50, 0.125, 0.01)
+    private val PRICE_SONNET = Price(2.00, 10.00, 2.50, 0.10)
+
     /**
-     * Kullanım ekranı için fiyatlar (dolar / 1 milyon token): Claude Haiku 5.5, 100 bin token altı istemler,
-     * 5 dakikalık önbellek. Modeli değiştirirsen bunları da güncelle. İnternet araması: arama başına.
+     * Kullanım ekranı için model başına fiyatlar (100 bin token altı istemler, 5 dakikalık önbellek).
+     * Yeni model eklersen buraya da ekle; bilinmeyen model en pahalı fiyatla hesaplanır (az göstermesin).
      */
-    const val PRICE_INPUT = 0.10
-    const val PRICE_OUTPUT = 0.50
-    const val PRICE_CACHE_WRITE = 0.125
-    const val PRICE_CACHE_READ = 0.01
+    fun price(model: String): Price = when {
+        model.contains("haiku") -> PRICE_HAIKU
+        else -> PRICE_SONNET
+    }
+
+    /** Ekranda gösterilen kısa model adı. */
+    fun modelLabel(model: String): String = when {
+        model.contains("haiku") -> "Hızlı (Haiku)"
+        model.contains("sonnet") -> "Derin (Sonnet)"
+        else -> model
+    }
+
+    /** İnternet araması: arama başına dolar (modelden bağımsız). */
     const val PRICE_WEB_SEARCH = 0.01
 
     /** Belge eli (Excel vb.) modeli; hazır belge becerisi kod çalıştırır, Haiku'dan daha sağlam sonuç verir. */
