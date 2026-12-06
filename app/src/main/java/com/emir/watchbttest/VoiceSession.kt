@@ -187,6 +187,7 @@ object VoiceSession {
         main.postDelayed({
             if (active) {
                 routeAudioToWatch()
+                watchDevices(true)
                 val pitch = IdeaInbox.takePitch()
                 val carried = handoff?.takeIf { System.currentTimeMillis() - it.first < HANDOFF_MS }?.second
                 handoff = null
@@ -228,6 +229,7 @@ object VoiceSession {
         }
         liveBridge?.reset()
         liveReady = false
+        watchDevices(false)
         AppLog.log("=== Sohbet bitti ===")
         Usage.endSession(
             history.firstOrNull { it.optString("role") == "user" && !it.optString("content").startsWith("[") }
@@ -670,26 +672,81 @@ object VoiceSession {
     }
 
     /**
-     * Sesi saate yönlendirir. Saat Bluetooth ses cihazı olarak bağlı değilse (Bluetooth kapalı, saat uzakta)
-     * ses kulaklık hoparlöründe kalıp hiç duyulmuyordu: o durumda telefonun hoparlörüne verilir ve Emir'e bildirilir.
+     * Sesi doğru cihaza verir. Eskiden ilk bulunan Bluetooth ses cihazı seçiliyordu: arabada telefon hem arabaya
+     * hem saate bağlıyken bazen saat seçiliyor, Emir'in sesi arabanın mikrofonundan alınmıyordu; iki cihaz
+     * arasında gidip gelince de ses kopuyordu. Artık sıra: araba > saat > diğer Bluetooth > hoparlör.
+     * Görüşme sürerken cihaz bağlanır ya da koparsa (arabaya binince/inince) ses kendiliğinden yeniden yönlendirilir.
      */
     private fun routeAudioToWatch() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val devices = am.availableCommunicationDevices
-        val watch = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
-        val ok = watch != null && try { am.setCommunicationDevice(watch) } catch (e: Exception) { false }
+        val bt = devices.filter { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }
+        val car = bt.firstOrNull { isCar(it) }
+        val watch = bt.firstOrNull { it !== car && isWatch(it) } ?: bt.firstOrNull { it !== car }
+        val target = car ?: watch
+        AppLog.log("Ses cihazları: " + devices.joinToString { "${it.productName}(${it.type})" } +
+            " → seçilen: ${target?.productName ?: "hoparlör"}" + if (car != null) " [araba]" else "")
+        if (target != null && am.communicationDevice?.id == target.id) return
+        val ok = target != null && try { am.setCommunicationDevice(target) } catch (e: Exception) { false }
         if (ok) {
-            AppLog.log("Ses saate yönlendirildi.")
+            AppLog.log(if (target === car) "Ses arabaya yönlendirildi." else "Ses saate yönlendirildi.")
+            currentRoute = target?.id ?: -1
             return
         }
         val speaker = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
         val onSpeaker = speaker != null && try { am.setCommunicationDevice(speaker) } catch (e: Exception) { false }
-        val why = if (watch == null) "Saat Bluetooth ses cihazı olarak bağlı değil (Bluetooth açık mı, saat yakında mı?)"
-        else "Ses saate yönlendirilemedi"
+        currentRoute = speaker?.id ?: -1
+        val why = if (target == null) "Saat ya da araba Bluetooth ses cihazı olarak bağlı değil (Bluetooth açık mı?)"
+        else "Ses ${target.productName} cihazına yönlendirilemedi"
         val msg = "$why; ses ${if (onSpeaker) "telefonun hoparlöründen" else "telefondan"} çıkıyor."
         AppLog.log(msg)
         Notifier.showReply(app, msg)
+    }
+
+    private var currentRoute = -1
+
+    /** Görüşme sürerken Bluetooth cihazı gelir ya da giderse sesi yeniden yönlendirir (yarım saniye bekleyerek). */
+    private val rerouteRunnable = Runnable { if (active) routeAudioToWatch() }
+    private val deviceWatcher = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+            if (active && added.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET }) {
+                main.removeCallbacks(rerouteRunnable); main.postDelayed(rerouteRunnable, 600)
+            }
+        }
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            if (active && removed.any { it.id == currentRoute }) {
+                AppLog.log("Ses cihazı koptu (${removed.joinToString { it.productName }}), yeniden yönlendiriliyor.")
+                main.removeCallbacks(rerouteRunnable); main.postDelayed(rerouteRunnable, 600)
+            }
+        }
+    }
+
+    private fun watchDevices(on: Boolean) {
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        try {
+            if (on) am.registerAudioDeviceCallback(deviceWatcher, main) else am.unregisterAudioDeviceCallback(deviceWatcher)
+        } catch (e: Exception) { }
+        if (!on) { main.removeCallbacks(rerouteRunnable); currentRoute = -1 }
+    }
+
+    /** Arabanın Bluetooth'u mu? Önce cihazın Bluetooth sınıfına, olmazsa adına bakar. */
+    private fun isCar(d: AudioDeviceInfo): Boolean {
+        val cls = try {
+            @Suppress("DEPRECATION", "MissingPermission")
+            android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.getRemoteDevice(d.address)?.bluetoothClass?.deviceClass
+        } catch (e: Exception) { null }
+        if (cls == android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO ||
+            cls == android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE) return true
+        val n = d.productName.toString().lowercase(Locale.ROOT)
+        return listOf("car", "auto", "sync", "uconnect", "araba", "multimedia", "radio", "bmw", "audi", "mercedes",
+            "toyota", "renault", "fiat", "ford", "hyundai", "kia", "honda", "volkswagen", "vw ", "opel", "peugeot", "citroen",
+            "skoda", "seat", "dacia", "nissan", "togg", "tesla", "volvo", "mazda", "chevrolet").any { n.contains(it) }
+    }
+
+    private fun isWatch(d: AudioDeviceInfo): Boolean {
+        val n = d.productName.toString().lowercase(Locale.ROOT)
+        return listOf("watch", "gt 3", "gt3", "huawei").any { n.contains(it) }
     }
 
     private fun recognizerError(e: Int) = when (e) {

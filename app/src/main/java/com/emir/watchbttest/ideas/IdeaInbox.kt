@@ -245,7 +245,14 @@ object IdeaInbox {
     /** Fikri anlatmak için Claude seni arar. Test butonu da bunu kullanır. */
     fun callAbout(idea: JSONObject, test: Boolean = false) {
         pendingPitch = idea to System.currentTimeMillis()
-        if (!CallControl.startClaudeCall(app)) {
+        // Konu, arama çalmadan diske yazılır: Emir reddederse ya da uygulama arada kapanırsa da geri döndüğünde bilinsin
+        prefs.edit().putString("missed_idea", idea.toString()).putLong("missed_at", System.currentTimeMillis()).apply()
+        val reason = when (idea.optString("_kind")) {
+            "pr" -> "biten iş: " + idea.optString("title")
+            "callback" -> "istediğin geri arama: " + idea.optString("title")
+            else -> "fikir: " + idea.optString("title")
+        }
+        if (!CallControl.startClaudeCall(app, reason, idea.optString("_kind").ifBlank { "idea" })) {
             pendingPitch = null
             notify(idea)
             return
@@ -268,6 +275,11 @@ object IdeaInbox {
     }
 
     /** Sohbet başlarken çağrılır: anlatılacak bir fikir varsa onu verir ve kuyruktan çıkarır. */
+    /** Arama açılmadı: bekleyen anlatım "kaçırılan" olur; Emir geri döndüğünde Claude önce neden aradığını söyler. */
+    fun markUnanswered() {
+        pendingPitch = null
+    }
+
     fun takePitch(): JSONObject? {
         val p = pendingPitch ?: missedPitch() ?: return null
         pendingPitch = null
@@ -283,6 +295,7 @@ object IdeaInbox {
         val at = prefs.getLong("missed_at", 0L)
         val raw = prefs.getString("missed_idea", null) ?: return null
         if (System.currentTimeMillis() - at > 6 * 3_600_000L) return null
+        // Arama hiç açılmadıysa (kayıt hâlâ duruyorsa) Emir geri döndüğünde "seni şu yüzden aramıştım" denir
         return try { JSONObject(raw).put("_missed", true) to System.currentTimeMillis() } catch (e: Exception) { null }
     }
 

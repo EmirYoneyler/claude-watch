@@ -89,6 +89,20 @@ class ConversationsActivity : Page() {
         setSubtitle("${all.size} görüşme · yalnızca bu telefonda")
         val voice = all.count { it.optString("src") != "yazılı" }
         chips(listOf("Hepsi ${all.size}", "Sesli $voice", "Yazılı ${all.size - voice}"), filter) { filter = it }
+        // Claude'un aramaları (açılmayanlar dahil): Emir "beni aramışsın" dediğinde burada da görsün
+        CallLog.init(this)
+        val calls = CallLog.list().filter { System.currentTimeMillis() - it.optLong("t") < 3 * 86_400_000L }
+        if (calls.isNotEmpty() && filter != 2) {
+            section("Claude'un aramaları", "Son 3 gün")
+            calls.take(8).forEach { c ->
+                val st = c.optString("state")
+                val cc = card()
+                cc.meta("${if (st == "answered") "📞" else "📵"} ${date(c.optLong("t"))}  ·  ${CallLog.label(st)}",
+                    if (st == "answered") Palette.MUTED else Palette.ACCENT)
+                cc.body(c.optString("reason"))
+            }
+            section("Görüşmeler")
+        }
         val list = when (filter) {
             1 -> all.filter { it.optString("src") != "yazılı" }
             2 -> all.filter { it.optString("src") == "yazılı" }

@@ -50,18 +50,21 @@ object CallControl {
     }
 
     /** Claude'dan gelen bir arama başlatır; saat çalar, cevaplayınca sohbet başlar. */
-    fun startClaudeCall(context: Context): Boolean {
+    fun startClaudeCall(context: Context, reason: String? = null, kind: String = "manual"): Boolean {
         if (VoiceSession.active) {
             AppLog.log("Görüşme zaten sürüyor.")
             return false
         }
         VoiceSession.armed = true
+        // Emir'in kendi bastığı arama dışında her aramanın konusu çalmadan önce kaydedilir
+        if (reason != null) { CallLog.init(context); CallLog.ringing(reason, kind) }
         return try {
             telecom(context).addNewIncomingCall(handle(context), Bundle())
             AppLog.log("Claude araması başlatıldı.")
             true
         } catch (e: Exception) {
             VoiceSession.armed = false
+            if (reason != null) CallLog.finish("failed")
             AppLog.log("Arama başlatılamadı: ${e.message}. Arama hesabı açık mı?")
             false
         }

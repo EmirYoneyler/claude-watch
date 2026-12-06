@@ -21,6 +21,7 @@ class FakeCallService : ConnectionService() {
     override fun onCreate() {
         super.onCreate()
         VoiceSession.init(this)
+        CallLog.init(this)
     }
 
     /** "Claude'u ara" butonu veya saatteki Konuş butonu: Claude arıyor. */
@@ -78,6 +79,7 @@ class ClaudeConnection : Connection() {
     }
 
     override fun onAnswer() {
+        CallLog.finish("answered")
         setActive()
         @Suppress("DEPRECATION")
         setAudioRoute(CallAudioState.ROUTE_BLUETOOTH)
@@ -85,7 +87,10 @@ class ClaudeConnection : Connection() {
         if (VoiceSession.armed) VoiceSession.start()
     }
 
-    override fun onReject() = end(DisconnectCause.REJECTED, "Arama reddedildi.")
+    override fun onReject() {
+        CallLog.finish("rejected")
+        end(DisconnectCause.REJECTED, "Arama reddedildi.")
+    }
 
     override fun onDisconnect() = end(DisconnectCause.LOCAL, "Arama kapatıldı.")
 
@@ -97,6 +102,7 @@ class ClaudeConnection : Connection() {
     fun missed() {
         if (state == STATE_RINGING) {
             VoiceSession.armed = false
+            CallLog.finish("missed")
             end(DisconnectCause.MISSED, "Arama cevapsız kaldı.")
         }
     }

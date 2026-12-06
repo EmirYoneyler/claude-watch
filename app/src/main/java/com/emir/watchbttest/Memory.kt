@@ -201,6 +201,7 @@ object Memory {
             sb.append("Devrettiği işlerden çıkardığınız dersler: ").append(lessons.joinToString(" | ") { it.optString("l") }).append(". ")
         }
         IdeaInbox.lastMissedNote()?.let { sb.append("Cevapsız arama: ").append(it).append(". ") }
+        CallLog.contextNote()?.let { sb.append(it).append(". ") }
         Dream.takeMorningNote()?.let {
             sb.append("SABAH ONAYI (görüşmenin başında, selamdan sonra bir kez söyle): gece hafızayı gözden geçirdin. ")
                 .append("Kısaca 'Dün şunları öğrendim: ...' diye aktar ve 'doğru mu?' diye sor. Maddeler: ").append(it)
