@@ -1,0 +1,32 @@
+# Bilgisayar koşucusu (issue 68, Yön 1 — en küçük hâl)
+
+Dizüstü açıkken, devredilen işi GitHub Actions yerine bilgisayarda Docker Sandbox içinde Claude Code ile çalıştırır.
+Bilgisayar kapalıysa bu program çalışmaz; işi `agent.yml` (Actions) aynen yapmaya devam eder. `agent.yml`'e dokunulmadı.
+
+## Nasıl çalışır
+1. `idea-scout/inbox/jobs.json` okunur (`gh api`; ya da `--jobs-file`).
+2. `runner: "laptop"` **ve** `status: "queued"` olan kayıtlar alınır. `runner` yoksa ya da `"actions"` ise atlanır.
+3. Repo klasörü `~/.claude-runner/<iş-id>/target` altına indirilir; kılavuz (`solver/PROMPT.md` ya da `RESEARCH.md`) `agent.yml`'deki
+   gibi doldurulur ve `docker sandbox run claude <klasör> -- -p ...` ile çalıştırılır.
+4. Commit, push ve PR **sandbox'ın dışında, bilgisayardaki `gh` ile** yapılır (GitHub anahtarı sandbox'a girmez).
+5. Sonuç aynı kayda yazılır: `status` (ready/report/question/nochange/failed), `pr_url`, `summary`, `ran_on: "laptop"`.
+
+## Kullanım
+    python3 laptop-runner/runner.py --guide-dir /yol/idea-scout/solver            # 60 sn'de bir bakar
+    python3 laptop-runner/runner.py --guide-dir ... --interval 0 --dry-run          # komutu yazdır, çalıştırma
+    python3 -m unittest laptop-runner/test_runner.py                                # testler
+
+Gerekenler: `python3`, `gh` (giriş yapılmış, idea-scout'a yazma izni), `docker` + Docker Sandbox, Claude girişi.
+
+## DOĞRULANMADI / EKSİK (telefona kurup denerken bakılacaklar)
+- **Docker Sandbox komut biçimi** (`docker sandbox run claude <klasör> -- <argümanlar>`) bu geliştirme ortamında denenemedi
+  (orada `docker sandbox` yok). Biçim farklıysa `--sandbox-cmd` ile değiştir. Sandbox içinde Claude oturumunun nasıl açıldığı
+  (giriş / `CLAUDE_CODE_OAUTH_TOKEN`) Docker'ın belgesinden kontrol edilmeli.
+- **`jobs.json` bugün bir sonuç defteri**: `agent.yml` yalnızca bitmiş işi ekliyor, `queued` kaydı yazan kimse yok. Koşucu `queued` +
+  `runner: laptop` kaydı bekler; bu kaydı telefonun/Jarvis'in yazması ve `runner` seçmesi **bu işe dahil değil**.
+  Elle denemek için `jobs.json`'a `{"id":"deneme-1","runner":"laptop","status":"queued","task":"...","repo":"owner/ad"}` ekle.
+- **"Bilgisayar açık mı?" kararı yok**: iş `laptop` olarak işaretlenip bilgisayar kapalıysa iş bekler, Actions'a kendiliğinden düşmez.
+- Telefon, kayıt `queued` iken yeni iş olarak görüp bildirim verebilir; denenmedi.
+- Araştırma raporu `reports/` altına commit'lenmiyor, yalnızca `report_text` alanına kısaltılarak yazılıyor.
+- Kayıt güncellemesi contents API ile yapılır; `agent.yml` ile aynı anda yazılırsa çakışma olabilir (5 kez yeniden dener).
+- Tüm yeni dosyalar `laptop-runner/` altında; telefon uygulamasında görünen bir özellik değildir.
