@@ -11,6 +11,15 @@ Bilgisayar kapalıysa bu program çalışmaz; işi `agent.yml` (Actions) aynen y
 4. Commit, push ve PR **sandbox'ın dışında, bilgisayardaki `gh` ile** yapılır (GitHub anahtarı sandbox'a girmez).
 5. Sonuç aynı kayda yazılır: `status` (ready/report/question/nochange/failed), `pr_url`, `summary`, `ran_on: "laptop"`.
 
+## Kutu güvencesi (issue 71)
+- Ajan yalnızca `launch_agent()` ile başlar; her zaman kutu komutuyla. Kutu yoksa (ya da `--sandbox-cmd` bir sandbox komutu değilse)
+  iş **reddedilir** (`failed`, `sandboxed: false`); düz alt sürece düşülmez.
+- Kutuyu başlatan sürece ANTHROPIC/GH/GITHUB/AWS/SSH/TOKEN/SECRET/API_KEY içeren ortam değişkenleri verilmez.
+- Süre sınırı: `--timeout` (varsayılan 3600 sn). Biten işin kaydında `sandboxed: true` ve özette "(Kutuda çalıştı)" yazar.
+- Push/PR yine kutunun dışında, bilgisayardaki `gh` ile yapılır.
+- **Henüz yok:** repoyu kutunun içinde klonlama (şimdilik ana makinede klonlanıp klasör kutuya bağlanıyor), bellek sınırı,
+  kit adları (Claude/GitHub kimlik kiti) — Docker belgesinden doğrulanmadı. Android emülatörü isteyen işler kutuda çalışmaz.
+
 ## Kullanım
     python3 laptop-runner/runner.py --guide-dir /yol/idea-scout/solver            # 60 sn'de bir bakar
     python3 laptop-runner/runner.py --guide-dir ... --interval 0 --dry-run          # komutu yazdır, çalıştırma

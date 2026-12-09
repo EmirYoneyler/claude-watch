@@ -7,12 +7,56 @@ o iş mevcut GitHub Actions akışında (agent.yml) olduğu gibi çalışır.
 
 Yalnızca standart kütüphane + `gh` ve `docker` komutları. Ayrıntı: README.md
 """
-import argparse, base64, json, os, shlex, subprocess, sys, time
+import argparse, base64, json, os, shlex, shutil, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
 OUT_DIR_NAME = ".runner-out"  # hedef repo içinde; git'e girmez (.git/info/exclude)
 # DOĞRULANMADI: Docker Sandbox komut biçimi. Gerekirse --sandbox-cmd ile değiştir.
 DEFAULT_SANDBOX_CMD = "docker sandbox run claude {workspace} --"
+
+
+# Kutuya (ve kutuyu başlatan sürece) geçmesine izin verilmeyen ortam değişkenleri: anahtarlar ana makinede kalır.
+SECRET_ENV_HINTS = ("TOKEN", "SECRET", "PASSWORD", "API_KEY", "ANTHROPIC", "GH_", "GITHUB_", "AWS_", "SSH_")
+
+
+def clean_env(env):
+    """Ortamdan anahtar/gizli bilgi taşıyanları çıkarır (kutuya ortam değişkeni olarak sızmasın)."""
+    return {k: v for k, v in env.items() if not any(h in k.upper() for h in SECRET_ENV_HINTS)}
+
+
+def is_sandbox_cmd(template):
+    """Komut gerçekten bir sandbox komutu mu? Düz `claude ...` gibi bir şeye sessizce düşmeyi engeller."""
+    parts = shlex.split(template)
+    return bool(parts) and "sandbox" in [p.lower() for p in parts[:3]]
+
+
+def sandbox_ready(template, which=None, runner=None):
+    """Kutu kurulabilir mi? Değilse None değil (False, neden) döner; iş düz alt sürece DÜŞMEZ, reddedilir."""
+    which = which or shutil.which
+    runner = runner or (lambda c: subprocess.run(c, text=True, capture_output=True, timeout=30))
+    if not is_sandbox_cmd(template):
+        return False, "Kutu komutu bir sandbox komutu değil; düz çalıştırmaya izin verilmez."
+    exe = shlex.split(template)[0]
+    if not which(exe):
+        return False, f"'{exe}' bulunamadı; Docker Sandbox kurulu değil."
+    if exe == "docker":
+        try:
+            r = runner(["docker", "sandbox", "--help"])
+        except (OSError, subprocess.SubprocessError):
+            return False, "Docker Sandbox yanıt vermedi."
+        if r.returncode:
+            return False, "Docker Sandbox komutu çalışmıyor (Docker Desktop'ta Sandboxes açık mı?)."
+    return True, ""
+
+
+def launch_agent(args, target, claude_args):
+    """Ajanı başlatan TEK yer. Her zaman kutu komutuyla, anahtarsız ortamla ve süre sınırıyla çalışır."""
+    cmd = shlex.split(args.sandbox_cmd.format(workspace=target)) + claude_args
+    try:
+        return subprocess.run(cmd, text=True, capture_output=True, cwd=target,
+                              env=clean_env(os.environ), timeout=args.timeout)
+    except subprocess.TimeoutExpired as e:
+        return subprocess.CompletedProcess(cmd, 124, "", f"Süre doldu ({args.timeout} sn); iş durduruldu. {e}")
 
 
 def pick_jobs(jobs):
@@ -88,6 +132,11 @@ def read(path):
 
 def do_job(args, job):
     jid, repo, issue = job["id"], job.get("repo", ""), job.get("issue")
+    if not args.dry_run:
+        ok_box, why = sandbox_ready(args.sandbox_cmd)
+        if not ok_box:
+            return {"status": "failed", "ran_on": "laptop", "sandboxed": False,
+                    "summary": "İş reddedildi, kutu kurulamadı: " + why}
     work = os.path.join(args.work_dir, jid)
     target = os.path.join(work, "target")
     os.makedirs(work, exist_ok=True)
@@ -114,11 +163,11 @@ def do_job(args, job):
     prompt = build_prompt(guide, task, paths)
     # Sandbox komutu (varsayılan: `docker sandbox run claude ... --`) claude'u kendisi başlatır; yalnızca argümanlar eklenir.
     claude = ["-p", prompt, "--dangerously-skip-permissions", "--max-turns", "120", "--output-format", "text"]
-    cmd = shlex.split(args.sandbox_cmd.format(workspace=target)) + claude
     if args.dry_run:
+        cmd = shlex.split(args.sandbox_cmd.format(workspace=target)) + claude
         print("[kuru çalıştırma]", " ".join(shlex.quote(c[:60]) for c in cmd))
         return None
-    r = run(cmd, cwd=target)
+    r = launch_agent(args, target, claude)
     log = r.stdout + r.stderr
     with open(os.path.join(out, "claude.log"), "w", encoding="utf-8") as f:
         f.write(log)
@@ -144,8 +193,9 @@ def do_job(args, job):
             pr_number = int(url.rsplit("/", 1)[-1])
     report = read(paths["REPORT_FILE"])
     status = decide_status(changes, bool(report), bool(read(paths["QUESTION_FILE"])), ok, repo)
-    res = {"status": status, "pr_url": url, "pr_number": pr_number, "ran_on": "laptop",
-           "summary": read(paths["SUMMARY_FILE"]) or ("İş bilgisayarda tamamlandı." if ok else "İş bilgisayarda hata verdi."),
+    res = {"status": status, "pr_url": url, "pr_number": pr_number, "ran_on": "laptop", "sandboxed": True,
+           "summary": "(Kutuda çalıştı) " + read(paths["SUMMARY_FILE"]) if read(paths["SUMMARY_FILE"]) else
+           "(Kutuda çalıştı) " + ("İş bilgisayarda tamamlandı." if ok else "İş bilgisayarda hata verdi."),
            "question": read(paths["QUESTION_FILE"]) if status == "question" else "",
            "finished_at": datetime.now(timezone(timedelta(hours=3))).isoformat(timespec="seconds")}
     if report:
@@ -160,6 +210,7 @@ def main():
     ap.add_argument("--guide-dir", required=True, help="idea-scout'un solver/ klasörü (PROMPT.md, RESEARCH.md)")
     ap.add_argument("--work-dir", default=os.path.expanduser("~/.claude-runner"))
     ap.add_argument("--sandbox-cmd", default=DEFAULT_SANDBOX_CMD, help="{workspace} yer tutucusu kullanılır")
+    ap.add_argument("--timeout", type=int, default=3600, help="bir işin en uzun süresi (saniye)")
     ap.add_argument("--interval", type=int, default=60, help="saniye; 0 = bir kez bak ve çık")
     ap.add_argument("--dry-run", action="store_true", help="işi çalıştırma, komutu yazdır")
     args = ap.parse_args()

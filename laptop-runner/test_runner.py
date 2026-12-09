@@ -23,6 +23,34 @@ class T(unittest.TestCase):
         self.assertEqual("report", d(False, True, False, True, ""))
         self.assertEqual("question", d(False, False, True, True, "r/x"))
 
+    def test_clean_env_drops_secrets(self):
+        e = runner.clean_env({"PATH": "/bin", "ANTHROPIC_API_KEY": "x", "GH_TOKEN": "y", "HOME": "/h", "SSH_AUTH_SOCK": "s"})
+        self.assertEqual({"PATH", "HOME"}, set(e))
+
+    def test_is_sandbox_cmd(self):
+        self.assertTrue(runner.is_sandbox_cmd("docker sandbox run claude {workspace} --"))
+        self.assertFalse(runner.is_sandbox_cmd("claude {workspace} --"))
+        self.assertFalse(runner.is_sandbox_cmd(""))
+
+    def test_sandbox_not_ready_rejects(self):
+        ok, why = runner.sandbox_ready("docker sandbox run claude {workspace} --", which=lambda x: None)
+        self.assertFalse(ok)
+        self.assertIn("kurulu değil", why)
+        ok, _ = runner.sandbox_ready("claude {workspace} --", which=lambda x: "/bin/claude")
+        self.assertFalse(ok)  # düz süreç kabul edilmez
+
+    def test_job_rejected_without_sandbox_and_no_fallback(self):
+        import argparse
+        from unittest import mock
+        a = argparse.Namespace(dry_run=False, sandbox_cmd="docker sandbox run claude {workspace} --",
+                               work_dir=tempfile.mkdtemp(), guide_dir="", timeout=5)
+        with mock.patch.object(runner.shutil, "which", return_value=None), \
+             mock.patch.object(runner.subprocess, "run") as sp:
+            res = runner.do_job(a, {"id": "j", "repo": "o/r", "task": "x"})
+        self.assertEqual("failed", res["status"])
+        self.assertFalse(res["sandboxed"])
+        sp.assert_not_called()  # hiçbir alt süreç (gh, claude) başlamadı
+
     def test_dry_run(self):
         with tempfile.TemporaryDirectory() as t:
             jf, gd = os.path.join(t, "jobs.json"), os.path.join(t, "solver")
