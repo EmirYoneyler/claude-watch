@@ -58,6 +58,11 @@ class SkillsActivity : Page() {
             Skill("hazirlik_cevap", "Hazırlık uyarısına cevap", "Tamam, hallettim", "Her akşam 20:00'de yarının etkinliklerine bakılır; eksik ya da cevapsız bir şey varsa bildirim gelir, yoksa sessiz kalır. " +
                 "\"Hallettim\" ya da \"gereksizdi\" demen uyarı eşiğini ayarlar. Ana ekran → Yarına hazırlık.")
         ),
+        "Olay kapısı" to listOf(
+            Skill("olay_kurali_ekle", "Olay kuralı ekle", "Staj olaylarında 8 altını sessize al", "Servisler (staj radarı, laptop-runner, APK derlemesi) telefona anında olay yollar; Jarvis kurallarına göre arar, bildirir ya da sessizce 'ne kaçırdım'a yazar. " +
+                "Kuralı olmayan olaya küçük model karar verir. Günde en çok ${Config.Events.MAX_CALLS_PER_DAY} arama. Ana ekran → Olay kapısı."),
+            Skill("olay_kapisi", "Olaylar ve kurallar", "Olay kurallarım neler, bir şey yolladılar mı?", "Kural silmek için: \"2 numaralı olay kuralını sil\". Olaylar 7 gün telefonda kalır.")
+        ),
         "Bildirimler" to listOf(
             Skill("kacirdiklarim", "Ne kaçırdım?", "Son iki saatte ne kaçırdım?"),
             Skill("bildirim_ara", "Bildirimlerde ara", "Annemden mesaj geldi mi?")

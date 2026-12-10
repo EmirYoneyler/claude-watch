@@ -287,6 +287,11 @@
             android:label="Bildirimler" />
 
         <activity
+            android:name=".events.EventsActivity"
+            android:exported="false"
+            android:label="Olay kapısı" />
+
+        <activity
             android:name=".WatchActivity"
             android:exported="false"
             android:label="Saat" />

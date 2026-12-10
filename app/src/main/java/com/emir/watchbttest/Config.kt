@@ -95,6 +95,29 @@ object Config {
     /** Günde en fazla kaç internet araması yapılsın (her arama ayrıca ücretlidir); dolunca arama aracı kapanır. */
     const val WEB_SEARCH_MAX_PER_DAY = 30
 
+    // ---- Olay kapısı (events/) ----
+    object Events {
+        /** Sunucu, konu ve gizli anahtar derleme anında local.properties'ten gelir (kodda tutulmaz). */
+        val SERVER: String get() = BuildConfig.EVENT_SERVER.trim().trimEnd('/').ifBlank { "https://ntfy.sh" }
+        val TOPIC: String get() = BuildConfig.EVENT_TOPIC.trim()
+        val SECRET: String get() = BuildConfig.EVENT_SECRET
+        /** Konu ya da anahtar boşsa kapı açılmaz: imzasız hiçbir olay işlenmez. */
+        fun configured() = TOPIC.isNotBlank() && SECRET.isNotBlank()
+
+        /** Günde en fazla kaç olay için küçük modele sorulsun (aşılırsa kuralı olmayan olay sessize düşer). */
+        const val MAX_TRIAGE_PER_DAY = 40
+        /** Olay kapısı günde en fazla kaç kez arasın (hepsi kaynaklar toplamı). */
+        const val MAX_CALLS_PER_DAY = 3
+        /** Aynı kaynak günde en fazla kaç kez aratabilsin. */
+        const val MAX_CALLS_PER_SOURCE_PER_DAY = 2
+        /** Arama yalnızca bu saatler arasında; dışında "ara" kararı bildirime düşer. */
+        const val CALL_FROM = IDEA_CALL_FROM
+        const val CALL_TO = IDEA_CALL_TO
+        /** Bu süreden eski ya da bu kadar ileri tarihli olaylar reddedilir (tekrar oynatma saldırısı). */
+        const val MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
+        const val MAX_FUTURE_MS = 10L * 60 * 1000
+    }
+
     // ---- Fikir Avcısı (idea-scout reposu) ----
     /** Fikirlerin yazıldığı GitHub reposu (GitHub Actions burada çalışır). */
     const val SCOUT_REPO = "EmirYoneyler/idea-scout"

@@ -225,6 +225,10 @@ object IdeaInbox {
             Notifier.showIdea(app, "📞 Claude seni aradı", "İstediğin geri arama: ${idea.optString("title")}. Uygulamadan 'beni ara' diyebilirsin.")
             return
         }
+        if (idea.optString("_kind") == "event") {
+            Notifier.showEvent(app, idea.optString("source"), idea.optString("text").ifBlank { idea.optString("type") })
+            return
+        }
         val score = idea.optDouble("score").toInt()
         Notifier.showIdea(
             app,
@@ -250,6 +254,7 @@ object IdeaInbox {
         val reason = when (idea.optString("_kind")) {
             "pr" -> "biten iş: " + idea.optString("title")
             "callback" -> "istediğin geri arama: " + idea.optString("title")
+            "event" -> "olay kapısı: " + idea.optString("source")
             else -> "fikir: " + idea.optString("title")
         }
         if (!CallControl.startClaudeCall(app, reason, idea.optString("_kind").ifBlank { "idea" })) {
@@ -318,6 +323,10 @@ object IdeaInbox {
     fun pitchPrompt(idea: JSONObject): String {
         val base = when (idea.optString("_kind")) {
             "pr" -> prPrompt(idea)
+            "event" -> com.emir.watchbttest.events.EventTriage.callPrompt(
+                idea.optString("source"), idea.optString("type"), idea.optString("text"),
+                if (idea.has("score")) idea.optDouble("score") else null
+            )
             "callback" -> "[Asistan: Emir senden onu bu saatte aramanı istemişti. Konu: '${idea.optString("title")}'. " +
                 "Kısaca 'İstediğin gibi aradım' de, konuyu bir cümleyle hatırlat ve ne yapmak istediğini sor.]"
             else -> ideaPrompt(idea)

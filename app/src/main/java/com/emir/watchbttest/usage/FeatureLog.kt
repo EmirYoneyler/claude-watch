@@ -22,6 +22,11 @@ object FeatureLog {
     /** Araç olmayan sayaç kayıtları: araç satırlarına, çağrı ve hata sayılarına karışmaz. */
     private val COUNTERS = setOf(REFLEX, MODEL_SWITCH)
 
+    /** Olay kapısının açtığı aramalar: kaynak başına `olay_ara:<kaynak>` yazılır; araç satırlarına karışmaz. */
+    const val EVENT_CALL_PREFIX = "olay_ara:"
+
+    private fun isCounter(tool: String) = tool in COUNTERS || tool.startsWith(EVENT_CALL_PREFIX)
+
     /** Elin zamanlanmış/sayfadan çalışması (Claude araç olarak çağırınca el_<ad> yazılır); yalnızca sayaç. */
     const val HAND_AUTO = "el_otomatik"
 
@@ -78,21 +83,21 @@ object FeatureLog {
     @Synchronized
     fun counts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
         val since = now - days * DAY_MS
-        return entries.filter { it.time >= since && it.tool !in COUNTERS }.groupingBy { it.tool }.eachCount()
+        return entries.filter { it.time >= since && !isCounter(it.tool) }.groupingBy { it.tool }.eachCount()
     }
 
     /** Son [days] günde araç başına hatalı çağrı sayısı. */
     @Synchronized
     fun errorCounts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
         val since = now - days * DAY_MS
-        return entries.filter { it.time >= since && !it.ok && it.tool !in COUNTERS }.groupingBy { it.tool }.eachCount()
+        return entries.filter { it.time >= since && !it.ok && !isCounter(it.tool) }.groupingBy { it.tool }.eachCount()
     }
 
     /** Son [days] günde ses / yazı oturumu başına toplam çağrı. */
     @Synchronized
     fun channelCounts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
         val since = now - days * DAY_MS
-        return entries.filter { it.time >= since && it.tool !in COUNTERS }.groupingBy { it.channel }.eachCount()
+        return entries.filter { it.time >= since && !isCounter(it.tool) }.groupingBy { it.channel }.eachCount()
     }
 
     /** Son [days] günde Claude'a gitmeden refleksle cevaplanan komut sayısı. */
@@ -100,6 +105,25 @@ object FeatureLog {
     fun reflexCount(days: Int = 7, now: Long = System.currentTimeMillis()): Int {
         val since = now - days * DAY_MS
         return entries.count { it.time >= since && it.tool == REFLEX }
+    }
+
+    /** Bugün (yerel gün) olay kapısının açtığı arama sayısı; [source] verilirse yalnızca o kaynak. */
+    @Synchronized
+    fun eventCallsToday(now: Long = System.currentTimeMillis(), source: String? = null): Int {
+        val start = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return entries.count { it.time >= start && it.tool.startsWith(EVENT_CALL_PREFIX) && (source == null || it.tool == clean(EVENT_CALL_PREFIX + source)) }
+    }
+
+    /** Son [days] günde kaynak başına olay kapısı arama sayısı. */
+    @Synchronized
+    fun eventCallCounts(days: Int = 7, now: Long = System.currentTimeMillis()): Map<String, Int> {
+        val since = now - days * DAY_MS
+        return entries.filter { it.time >= since && it.tool.startsWith(EVENT_CALL_PREFIX) }
+            .groupingBy { it.tool.removePrefix(EVENT_CALL_PREFIX) }.eachCount()
     }
 
     /** Son [days] günde görüşme başında büyük modele geçiş sayısı. */
