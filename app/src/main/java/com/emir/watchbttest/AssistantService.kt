@@ -30,6 +30,7 @@ class AssistantService : Service() {
         WatchLink.init(this)
         WatchLink.autoConnect(this)   // izin daha önce verildiyse saate kendiliğinden bağlanır
         com.emir.watchbttest.ideas.IdeaInbox.start(this)
+        com.emir.watchbttest.events.EventGate.start(this)
         AppLog.log("Arka plan servisi çalışıyor (sürüm ${BuildConfig.VERSION_CODE}).")
         Watchdog.schedule(this)
         Thread { CalendarReminders.rescan(this) }.start()

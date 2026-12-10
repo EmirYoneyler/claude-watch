@@ -21,6 +21,7 @@ object Notifier {
     private var docId = 7000
     private var reminderId = 6000
     private var ideaId = 5000
+    private var eventId = 0
     private const val ID_REPLY = 4242
     private const val ID_PREP = 4244
     const val ID_SERVICE = 4243
@@ -168,6 +169,30 @@ object Notifier {
             if (ideaId > 5050) ideaId = 5000
         } catch (e: SecurityException) {
             AppLog.log("Bildirim izni yok; fikir bildirimi gösterilemedi.")
+        }
+    }
+
+    /** Olay kapısından gelen "bildir" kararı; Huawei Health saate iletir. Dokununca Olaylar sayfası açılır. */
+    fun showEvent(context: Context, source: String, text: String) {
+        val open = PendingIntent.getActivity(
+            context, 5100,
+            Intent(context, com.emir.watchbttest.events.EventsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = NotificationCompat.Builder(context, CH_IDEAS)
+            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setContentTitle("Olay: $source")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(5100 + (eventId++ % 40) + 1, n)
+        } catch (e: SecurityException) {
+            AppLog.log("Bildirim izni yok; olay bildirimi gösterilemedi.")
         }
     }
 

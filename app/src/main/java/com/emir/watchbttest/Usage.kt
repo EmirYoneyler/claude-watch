@@ -268,6 +268,20 @@ object Usage {
         return past + (if (sessionStart != 0L) current.total.webSearches else 0L)
     }
 
+    /** Olay kapısı: bugün küçük modele sorulan olay sayısı (maliyet sınırı için; gün değişince sıfırlanır). */
+    @Synchronized
+    fun eventTriagesToday(): Int {
+        if (!::prefs.isInitialized) return 0
+        return if (prefs.getString("event_triage_day", "") == dayFmt.format(Date())) prefs.getInt("event_triage_count", 0) else 0
+    }
+
+    @Synchronized
+    fun recordEventTriage() {
+        if (!::prefs.isInitialized) return
+        val n = eventTriagesToday() + 1
+        prefs.edit().putString("event_triage_day", dayFmt.format(Date())).putInt("event_triage_count", n).apply()
+    }
+
     fun webSearchLimitReached() = webSearchesToday() >= Config.WEB_SEARCH_MAX_PER_DAY
 
     fun isToday(t: Long) = dayFmt.format(Date(t)) == dayFmt.format(Date())

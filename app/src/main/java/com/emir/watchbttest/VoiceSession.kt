@@ -144,6 +144,7 @@ object VoiceSession {
                     com.emir.watchbttest.tools.UndoLastTool({ journal }, { ToolRegistry.current }, { com.emir.watchbttest.learning.MisunderstandingLog.get(app) }),
                     com.emir.watchbttest.tools.ReportMisunderstandingTool({ com.emir.watchbttest.learning.MisunderstandingLog.get(app) }),
                     com.emir.watchbttest.tools.RuleDecisionTool({ com.emir.watchbttest.learning.RuleBook.get(app) }), com.emir.watchbttest.tools.ChangesTodayTool({ journal }),
+                    com.emir.watchbttest.tools.EventRuleAddTool(app), com.emir.watchbttest.tools.EventStatusTool(app),
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES,

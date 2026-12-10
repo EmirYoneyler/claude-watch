@@ -21,6 +21,7 @@ class Watchdog : BroadcastReceiver() {
             AppLog.log("Bekçi: ${intent.action?.substringAfterLast('.') ?: "kontrol"}")
             AssistantService.start(context)
             schedule(context)
+            com.emir.watchbttest.events.EventGate.start(context)
             IdeaInbox.init(context)
             IdeaInbox.checkNow(context)
             CalendarReminders.rescan(context)
