@@ -41,6 +41,19 @@ object Config {
         fun usable(c: android.content.Context) = enabled(c) && apiKey(c).isNotBlank()
     }
 
+    /**
+     * Araç çekmecesi (deneme; varsayılan KAPALI): açıkken yalnızca çekirdek araçlar her istekte modele gider,
+     * geri kalanı araç aramasıyla bulunur. Yetenekler sayfasından açılıp kapanır; kapalıyken her şey eskisi gibidir.
+     */
+    object ToolDrawer {
+        private fun prefs(c: android.content.Context) =
+            c.applicationContext.getSharedPreferences("claude_tool_drawer", android.content.Context.MODE_PRIVATE)
+
+        fun enabled(c: android.content.Context) = prefs(c).getBoolean("enabled", false)
+
+        fun setEnabled(c: android.content.Context, on: Boolean) = prefs(c).edit().putBoolean("enabled", on).apply()
+    }
+
     // ---- Claude ----
     /** Varsayılan hızlı ve ucuz model: her görüşme bununla başlar. */
     const val MODEL_FAST = "claude-haiku-5-5"

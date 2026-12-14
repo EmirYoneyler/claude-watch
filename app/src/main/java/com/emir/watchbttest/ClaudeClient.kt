@@ -1,5 +1,6 @@
 package com.emir.watchbttest
 
+import com.emir.watchbttest.tools.ToolCatalog
 import com.emir.watchbttest.tools.ToolRegistry
 import com.emir.watchbttest.usage.FeatureLog
 import org.json.JSONArray
@@ -136,6 +137,12 @@ class ClaudeClient(
             try {
                 return streamOnce(msgs, wrapped, channelNote, onlyTools, model)
             } catch (e: ApiException) {
+                // Araç çekmecesi biçimini model/API kabul etmediyse eski tam listeye dön ve hemen yeniden dene
+                if (e.code == 400 && tools.drawerActive(model, onlyTools) && DRAWER_ERROR.containsMatchIn(e.message.orEmpty())) {
+                    tools.disableDrawer()
+                    AppLog.log("Araç çekmecesi reddedildi (${e.message}); eski tam araç listesine dönüldü.")
+                    continue
+                }
                 if (!e.retryable || emitted || attempt == MAX_ATTEMPTS) throw e
                 last = e
                 val wait = maxOf(e.waitMs, 2_000L * attempt).coerceAtMost(30_000L)
@@ -163,12 +170,16 @@ class ClaudeClient(
     ): Pair<JSONArray, String> {
         if (apiKey.isBlank()) throw ApiException("API anahtarı boş (local.properties'e ekle)", false)
 
+        val drawer = tools.drawerActive(model, onlyTools)
+        val arm = if (drawer) ARM_DRAWER else ARM_FULL
+        val sentAt = System.currentTimeMillis()
+        var firstTextAt = 0L
         val body = JSONObject()
             .put("model", model)
             .put("max_tokens", Config.MAX_TOKENS)
             .put("stream", true)
             .put("system", systemBlocks(channelNote))
-            .put("tools", tools.definitions(onlyTools))
+            .put("tools", tools.definitions(onlyTools, drawer))
             .put("messages", msgs)
 
         val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
@@ -215,7 +226,10 @@ class ClaudeClient(
                             if (type == "tool_use" || type == "server_tool_use") {
                                 splitter.flush()
                                 jsonParts[idx] = StringBuilder()
-                                listener.onToolStart(block.optString("name"))
+                                // Araç çekmecesinde arama adımı kullanıcıya "araç kullanıyorum" diye görünmez; yalnızca sayılır
+                                if (block.optString("name").startsWith(ToolCatalog.SEARCH_NAME)) {
+                                    FeatureLog.recordMetric(FeatureLog.M_DRAWER_LOOKUP, 1, FeatureLog.ENGINE_CLASSIC)
+                                } else listener.onToolStart(block.optString("name"))
                             }
                         }
                         "content_block_delta" -> {
@@ -225,6 +239,7 @@ class ClaudeClient(
                             when (delta.optString("type")) {
                                 "text_delta" -> {
                                     val piece = delta.optString("text")
+                                    if (firstTextAt == 0L) firstTextAt = System.currentTimeMillis()
                                     block.put("text", block.optString("text") + piece)
                                     splitter.add(piece)
                                 }
@@ -272,6 +287,7 @@ class ClaudeClient(
             }
             splitter.flush()
             recordUsage(usageIn, usageOut, model)
+            recordTurnMetrics(arm, usageIn, sentAt, firstTextAt)
             collectSources(blocks.values)?.let { listener.onSources(it) }
 
             // Boş metin blokları geri gönderilince API hata verir; ayıkla
@@ -452,6 +468,23 @@ class ClaudeClient(
         }
     }
 
+    /**
+     * Çekmece karşılaştırması: istek başına toplam girdi jetonu ve metnin ilk parçasının gelme süresi, hangi yolla
+     * (çekmece / tam liste) gittiğiyle birlikte. Yalnızca sayı; konuşma içeriği kaydedilmez.
+     */
+    private fun recordTurnMetrics(arm: String, start: JSONObject?, sentAt: Long, firstTextAt: Long) {
+        try {
+            if (start != null) {
+                val total = start.optLong("input_tokens") + start.optLong("cache_read_input_tokens") +
+                    start.optLong("cache_creation_input_tokens")
+                FeatureLog.recordMetric(FeatureLog.M_TURN_INPUT + arm, total, FeatureLog.ENGINE_CLASSIC)
+            }
+            if (firstTextAt > 0) FeatureLog.recordMetric(FeatureLog.M_FIRST_REPLY + arm, firstTextAt - sentAt, FeatureLog.ENGINE_CLASSIC)
+        } catch (e: Exception) {
+            // Ölçüm başarısızsa asıl işi bozma
+        }
+    }
+
     /** Akışta usage iki parça gelir: başta giriş/önbellek, sonda çıkış ve araç kullanımı (birikimli). */
     private fun recordUsage(start: JSONObject?, end: JSONObject?, model: String) {
         val d = Usage.Delta.fromApi(start, model)
@@ -517,7 +550,10 @@ class ClaudeClient(
     companion object {
         private const val API_URL = "https://api.anthropic.com/v1/messages"
         private const val MAX_DOC_TURNS = 5
-        private const val MAX_STEPS = 8
+        private const val MAX_STEPS = 10 // çekmecede araç arama adımı da sayılır
+        const val ARM_DRAWER = "cekmece"
+        const val ARM_FULL = "tam"
+        private val DRAWER_ERROR = Regex("tool_search|defer_loading|tool search", RegexOption.IGNORE_CASE)
         private const val MAX_ATTEMPTS = 3
         private const val ACTION_NOTE_MAX = 1500
         private val URL_RE = Regex("https?://\\S+|www\\.\\S+")

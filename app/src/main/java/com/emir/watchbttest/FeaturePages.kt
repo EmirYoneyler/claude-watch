@@ -153,6 +153,7 @@ class SkillsActivity : Page() {
             Skill(null, "Gece rüyası", "", "03:00 civarı hafızayı düzenler; sonucu sabah saate gelir."),
             Skill(null, "Fikir Avcısı araması", "", "7 ve üstü puanlı fikir çıkınca Claude seni arar."),
             Skill(null, "Saatten yazma ve fotoğraf", "", "Saatte ClaudeWatch: yaz, hazır cümleler, fotoğraf galerisi, pano."),
+            Skill(null, "Araç çekmecesi", "", "Bu sayfanın en üstünde: açıkken Jarvis her cevapta yalnızca sık kullanılan araçları taşır, ötekileri gerekince bulur. Daha az jeton, daha hızlı cevap; eski ve yeni yol karşılaştırılır."),
             Skill(null, "Beni ara", "beni ara", "Yazışmada \"beni ara\" yazarsan konuşma sesli devam eder.")
         )
     )
@@ -167,6 +168,7 @@ class SkillsActivity : Page() {
         val counts = FeatureLog.counts(7)
         val known = groups.flatMap { it.second }.mapNotNull { it.tool }.toSet()
         setSubtitle("${tools.size} araç · örneğe dokun, yazışmada dene")
+        renderDrawer()
 
         // Tanımı burada olmayan (arka plan işinin yeni eklediği) araçlar en üstte
         val fresh = tools.filter { it.name !in known && !it.name.startsWith(HandStore.TOOL_PREFIX) }
@@ -194,6 +196,43 @@ class SkillsActivity : Page() {
                 }
             }
         }
+    }
+
+    /** Araç çekmecesi: aç/kapat, kaç araç nerede, eski ve yeni yolun ölçümleri (yalnızca sayı ve süre). */
+    private fun renderDrawer() {
+        val on = Config.ToolDrawer.enabled(this)
+        val (core, drawer) = ToolRegistry.current?.drawerCounts() ?: (0 to 0)
+        section("Araç çekmecesi", if (on) "Açık · sonraki görüşmelerde geçerli" else "Kapalı · her cevapta bütün araçlar gider")
+        val c = card()
+        c.body(
+            "Açıkken $core çekirdek araç (saat, hava, müzik, hafıza, geri al, geri arama, iş durumu) her cevapta yüklü kalır; " +
+                "öteki $drawer araç çekmecede durur, Jarvis gerekince arayıp açar. Beklenen: daha az jeton, daha hızlı ilk cevap, " +
+                "benzer araçlar arasında daha az yanlış seçim. Çekmeceden ilk kullanımda bir arama adımı eklenir."
+        )
+        c.meta("Telefonda henüz denenmedi: önce bir hafta açıp kapatarak karşılaştır. Desteklenmeyen modelde ya da hata olursa Jarvis kendiliğinden eski yola döner.", Palette.WARN)
+        actions(c, (if (on) "Kapat" else "Aç") to {
+            Config.ToolDrawer.setEnabled(this, !on)
+            rerender()
+        })
+        fun line(label: String, name: String, unit: String, div: Double): String {
+            fun one(arm: String): String {
+                val m = FeatureLog.metricSummary(name + arm, FeatureLog.ENGINE_CLASSIC) ?: return "ölçüm yok"
+                return "ortanca ${"%.1f".format(m.median / div)} $unit (${m.count} istek)"
+            }
+            return "$label\n  Çekmece: ${one(ClaudeClient.ARM_DRAWER)}\n  Tam liste: ${one(ClaudeClient.ARM_FULL)}"
+        }
+        val cmp = card()
+        cmp.heading("Eski / yeni yol (son 7 gün)")
+        cmp.body(line("İstek başına girdi jetonu", FeatureLog.M_TURN_INPUT, "bin jeton", 1000.0))
+        cmp.body(line("İlk cevap süresi", FeatureLog.M_FIRST_REPLY, "sn", 1000.0))
+        val lookups = FeatureLog.metricTotal(FeatureLog.M_DRAWER_LOOKUP, FeatureLog.ENGINE_CLASSIC)
+        cmp.meta("Çekmeceden araç arama adımı: $lookups kez · 'Yanlış anladım' kayıtlarıyla birlikte bak: yanlış araç seçimi azaldı mı?")
+        actions(cmp, "Ölçümleri sil" to {
+            confirm("Ölçümleri sil", "Çekmece ve ses ölçümleri silinsin mi?", "Sil") {
+                FeatureLog.clearMetrics()
+                rerender()
+            }
+        })
     }
 
     private fun usage(n: Int?) = if (n == null || n == 0) "  ·  henüz kullanılmadı" else "  ·  son 7 gün $n kez"

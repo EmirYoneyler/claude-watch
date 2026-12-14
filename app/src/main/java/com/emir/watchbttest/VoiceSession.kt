@@ -148,7 +148,8 @@ object VoiceSession {
                     EndCallTool { main.post { hangUpAfterTurn = true } }
                 ),
                 Config.WEB_SEARCH_MAX_USES,
-                { com.emir.watchbttest.tools.HandTools.dynamic(app) }
+                { com.emir.watchbttest.tools.HandTools.dynamic(app) },
+                { Config.ToolDrawer.enabled(app) }
             )
         )
         claude.contextNote = { Memory.context() + com.emir.watchbttest.learning.RuleBook.get(app).let { r -> r.pendingNote().let { if (it.isBlank()) "" else " $it" } } }
