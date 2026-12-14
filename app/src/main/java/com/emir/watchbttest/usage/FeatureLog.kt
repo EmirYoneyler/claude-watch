@@ -175,6 +175,13 @@ object FeatureLog {
     const val M_BARGE_TRY = "araya_girme_deneme"
     const val M_BARGE_OK = "araya_girme_basarili"
 
+    /** Araç çekmecesi karşılaştırması: istek başına toplam girdi jetonu ve metnin ilk parçasının süresi (ms); sonuna yol eklenir (cekmece/tam). */
+    const val M_TURN_INPUT = "girdi_jeton_"
+    const val M_FIRST_REPLY = "ilk_cevap_ms_"
+
+    /** Çekmeceden araç aramak için yapılan ek adım sayısı. */
+    const val M_DRAWER_LOOKUP = "cekmece_arama"
+
     /** Hangi ses katmanı: eski döngü (ses tanıma + Claude + TTS) ya da canlı ses. */
     const val ENGINE_CLASSIC = "klasik"
     const val ENGINE_LIVE = "canli"

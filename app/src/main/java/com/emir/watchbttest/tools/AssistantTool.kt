@@ -55,8 +55,24 @@ class ToolRegistry(
     private val staticTools: List<AssistantTool>,
     private val webSearchMaxUses: Int,
     /** Çalışırken değişen araçlar (Jarvis'in elleri); her istekte yeniden sorulur. Sabit araçlarla aynı adlıysa sabit olan kazanır. */
-    private val dynamicTools: () -> List<AssistantTool> = { emptyList() }
+    private val dynamicTools: () -> List<AssistantTool> = { emptyList() },
+    /** Araç çekmecesi açık mı (ayar; kapalıysa her istekte eski gibi bütün araçlar gider). */
+    private val drawerEnabled: () -> Boolean = { false }
 ) {
+    /** API çekmece biçimini reddederse true olur; uygulama kapanana kadar eski tam liste kullanılır. */
+    @Volatile private var drawerBroken = false
+
+    /** Bu istekte çekmece kullanılır mı: ayar açık, kısıtlı araç kümesi yok, model araç aramasını destekliyor, daha önce reddedilmedi. */
+    fun drawerActive(model: String, only: Set<String>? = null): Boolean =
+        only == null && !drawerBroken && ToolCatalog.supportsToolSearch(model) &&
+            try { drawerEnabled() } catch (e: Exception) { false }
+
+    /** API çekmeceyi kabul etmedi: eski yola dön. */
+    fun disableDrawer() { drawerBroken = true }
+
+    /** Çekirdek araç sayısı ve çekmecedeki araç sayısı (Yetenekler sayfası için). */
+    fun drawerCounts(): Pair<Int, Int> = tools.partition { ToolCatalog.isCore(it.name) }.let { it.first.size to it.second.size }
+
     private val tools: List<AssistantTool>
         get() {
             val dyn = try { dynamicTools() } catch (e: Exception) { emptyList() }
@@ -80,7 +96,7 @@ class ToolRegistry(
     }
 
     /** API isteğindeki "tools" alanı: bizim araçlar + Anthropic'in internet araması. */
-    fun definitions(only: Set<String>? = null): JSONArray {
+    fun definitions(only: Set<String>? = null, drawer: Boolean = false): JSONArray {
         val arr = JSONArray()
         if (only == null && webSearchMaxUses > 0 && !com.emir.watchbttest.Usage.webSearchLimitReached()) {
             arr.put(
@@ -99,7 +115,29 @@ class ToolRegistry(
                     )
             )
         }
-        tools.filter { only == null || it.name in only }.forEach { arr.put(it.definition()) }
+        val selected = tools.filter { only == null || it.name in only }
+        if (drawer) {
+            // Çekirdek araçlar her zaman yüklü; geri kalanlar defer_loading ile çekmecede, araç arama aracıyla bulunur.
+            // Arama aracının kendisi ve en az bir araç ertelenmemiş olmalı (yoksa API 400 verir).
+            val (core, drawerTools) = selected.partition { ToolCatalog.isCore(it.name) }
+            if (core.isNotEmpty()) {
+                arr.put(JSONObject().put("type", ToolCatalog.SEARCH_TYPE).put("name", ToolCatalog.SEARCH_NAME))
+                core.forEach { arr.put(it.definition()) }
+                // Önbellek işareti çekirdeğin sonunda: ertelenen tanımlar zaten isteğe girmez, çekirdek ucuza okunur
+                arr.getJSONObject(arr.length() - 1).put("cache_control", JSONObject().put("type", "ephemeral"))
+                drawerTools.forEach {
+                    arr.put(
+                        JSONObject()
+                            .put("name", it.name)
+                            .put("description", ToolCatalog.searchableDescription(it.name, it.description))
+                            .put("input_schema", it.inputSchema)
+                            .put("defer_loading", true)
+                    )
+                }
+                return arr
+            }
+        }
+        selected.forEach { arr.put(it.definition()) }
         // Araç tanımları her istekte aynı: önbelleğe al (sistem talimatıyla birlikte ucuza okunur)
         if (arr.length() > 0) arr.getJSONObject(arr.length() - 1).put("cache_control", JSONObject().put("type", "ephemeral"))
         return arr
