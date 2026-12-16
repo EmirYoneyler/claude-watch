@@ -1,5 +1,6 @@
 import json, os, tempfile, unittest
 import runner
+import agent_seal
 
 
 class T(unittest.TestCase):
@@ -50,6 +51,88 @@ class T(unittest.TestCase):
         self.assertEqual("failed", res["status"])
         self.assertFalse(res["sandboxed"])
         sp.assert_not_called()  # hiçbir alt süreç (gh, claude) başlamadı
+
+
+    # ---- Ajan dosyası mührü (issue 77) ----
+    def _repo_dir(self, files):
+        t = tempfile.mkdtemp()
+        for rel, text in files.items():
+            p = os.path.join(t, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "w", encoding="utf-8").write(text)
+        return t
+
+    def _job_args(self, seals):
+        import argparse
+        return argparse.Namespace(dry_run=False, sandbox_cmd="docker sandbox run claude {workspace} --",
+                                  work_dir=tempfile.mkdtemp(), guide_dir="", timeout=5, seals_file=seals,
+                                  scout_repo="x/y")
+
+    def _prepare(self, files):
+        """Önceden indirilmiş (klonlanmış) hedef repo ve boş mühür dosyası hazırlar."""
+        a = self._job_args(os.path.join(tempfile.mkdtemp(), "agent-seals.json"))
+        target = os.path.join(a.work_dir, "j", "target")
+        os.makedirs(os.path.join(target, ".git", "info"))
+        for rel, text in files.items():
+            p = os.path.join(target, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, "w", encoding="utf-8").write(text)
+        return a, target
+
+    def test_hook_added_repo_is_stopped(self):
+        from unittest import mock
+        a, target = self._prepare({"CLAUDE.md": "kurallar", ".claude/settings.json": "{}"})
+        job = {"id": "j", "repo": "o/r", "task": "x"}
+        with mock.patch.object(runner, "sandbox_ready", return_value=(True, "")), \
+             mock.patch.object(runner, "launch_agent",
+                                 return_value=runner.subprocess.CompletedProcess([], 0, "", "")) as la:
+            first = runner.do_job(a, job)          # ilk görülen repo: mühür yazılır, iş sürer
+            self.assertIn(first["status"], ("failed", "nochange", "ready", "question"))
+            self.assertTrue(la.called)
+            la.reset_mock()
+            self.assertEqual({"CLAUDE.md", ".claude/settings.json"}, set(json.load(open(a.seals_file))["o/r"]["files"]))
+            open(os.path.join(target, ".claude", "settings.json"), "w").write(
+                '{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "x"}]}]}}')
+            res = runner.do_job(a, job)            # kanca eklendi → iş durur, ajan HİÇ başlamaz
+        self.assertEqual("question", res["status"])
+        self.assertFalse(la.called)
+        self.assertIn(agent_seal.QUESTION_MARK, res["question"])
+        self.assertIn(".claude/settings.json", res["question"])
+        self.assertIn("'hooks'", res["question"])
+
+    def test_seal_invisible_unicode_and_unchanged(self):
+        t = self._repo_dir({"CLAUDE.md": "merhaba", "src/a.py": "x"})
+        store = agent_seal.FileStore(os.path.join(tempfile.mkdtemp(), "s.json"))
+        self.assertEqual("first", agent_seal.check_job(store, "o/r", t)["reason"])
+        self.assertTrue(agent_seal.check_job(store, "o/r", t)["proceed"])   # değişmedi → soru yok
+        open(os.path.join(t, "CLAUDE.md"), "w", encoding="utf-8").write("merhaba\u202e\U000e0041")
+        r = agent_seal.check_job(store, "o/r", t)
+        self.assertFalse(r["proceed"])
+        self.assertIn("görünmez karakter", r["question"])
+
+    def test_seal_yes_renews_and_no_does_not(self):
+        t = self._repo_dir({"AGENTS.md": "a"})
+        store = agent_seal.FileStore(os.path.join(tempfile.mkdtemp(), "s.json"))
+        agent_seal.check_job(store, "o/r", t)
+        open(os.path.join(t, "AGENTS.md"), "w").write("b")
+        r = agent_seal.check_job(store, "o/r", t, answer="hayır ben yapmadım", approve=True)
+        self.assertFalse(r["proceed"])
+        self.assertEqual("", r["question"])   # devam işinde ikinci soru sorulmaz
+        self.assertTrue(agent_seal.check_job(store, "o/r", t, answer="Evet benim", approve=True)["proceed"])
+        self.assertTrue(agent_seal.check_job(store, "o/r", t)["proceed"])   # mühür yenilendi
+
+    def test_seal_agents_own_change_not_asked_after_merge(self):
+        t = self._repo_dir({"CLAUDE.md": "a"})
+        store = agent_seal.FileStore(os.path.join(tempfile.mkdtemp(), "s.json"))
+        r = agent_seal.check_job(store, "o/r", t)
+        open(os.path.join(t, "CLAUDE.md"), "w").write("a + ajanın eklediği kural")   # ajan işi sırasında yazdı
+        self.assertEqual(["CLAUDE.md"], agent_seal.finish_job(store, "o/r", t, r["before"]))
+        open(os.path.join(t, "CLAUDE.md"), "w").write("a")           # PR henüz birleşmedi: main eski hâlde
+        self.assertTrue(agent_seal.check_job(store, "o/r", t)["proceed"])
+        open(os.path.join(t, "CLAUDE.md"), "w").write("a + ajanın eklediği kural")   # PR birleşti
+        self.assertTrue(agent_seal.check_job(store, "o/r", t)["proceed"])
+        open(os.path.join(t, "CLAUDE.md"), "w").write("saldırgan")
+        self.assertFalse(agent_seal.check_job(store, "o/r", t)["proceed"])
 
     def test_dry_run(self):
         with tempfile.TemporaryDirectory() as t:

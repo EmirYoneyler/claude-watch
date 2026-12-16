@@ -417,6 +417,10 @@ object IdeaInbox {
                     if (com.emir.watchbttest.tools.WebJobs.isWeb(l)) {
                         kotlin.concurrent.thread(name = "web-shot") { com.emir.watchbttest.tools.WebJobs.sendShotToWatch(app, l) }
                     }
+                    // Mühür sorusu (issue 77): saatte kısa kart; sıradan sorudan ayrı, uyarı tonuyla anlatılır
+                    if (isSealQuestion(l)) {
+                        try { com.emir.watchbttest.WatchLink.status("🔒 Mühür: ${repoName(l)} ajan dosyası değişmiş, telefonu aç") } catch (e: Exception) { AppLog.log("Mühür kartı gitmedi: ${e.message}") }
+                    }
                     if (canCallForJob()) main.post { callAbout(l, test = true) } else notifyPr(r)
                 }
             } else if (r.optString("status") !in setOf("answered", "expired")) notifyPr(r)
@@ -450,13 +454,20 @@ object IdeaInbox {
         return h in Config.JOB_CALL_FROM until Config.JOB_CALL_TO && !VoiceSession.active && FakeCallService.current == null
     }
 
+    /** Ajan dosyası mührü sorusu mu? (laptop-runner/agent_seal.py bu etiketle başlatır.) */
+    const val SEAL_MARK = "MÜHÜR SORUSU"
+    fun isSealQuestion(job: JSONObject): Boolean =
+        job.optString("status") == "question" && job.optString("question").trimStart().startsWith(SEAL_MARK)
+
+    private fun repoName(pr: JSONObject) = pr.optString("repo").substringAfter('/').ifBlank { pr.optString("title").take(40) }
+
     private fun notifyPr(pr: JSONObject) {
-        val name = pr.optString("repo").substringAfter('/').ifBlank { pr.optString("title").take(40) }
+        val name = repoName(pr)
         val title = when (pr.optString("status")) {
             "ready" -> "✅ $name: çözüm hazır"
             "report" -> "📄 Rapor hazır: $name"
             "nochange" -> "ℹ️ $name: değişiklik gerekmedi"
-            "question" -> "❓ $name: sana bir sorum var"
+            "question" -> if (isSealQuestion(pr)) "🔒 $name: ajan dosyası değişmiş" else "❓ $name: sana bir sorum var"
             else -> "⚠️ $name: iş tamamlanamadı"
         }
         val hint = when (pr.optString("status")) {
@@ -508,7 +519,21 @@ object IdeaInbox {
             }
     }
 
+    private fun sealPrompt(job: JSONObject): String =
+        "[Görev çözücü – bu mesajı Emir yazmadı, sistem notudur] GÜVENLİK UYARISI: Emir'in devrettiği iş BAŞLAMADI. " +
+            "${job.optString("repo")} reposunda Claude'un otomatik okuduğu ajan dosyaları (CLAUDE.md, .claude, .mcp.json gibi) " +
+            "Emir'in son onayladığı hâlden farklı. Bu sıradan bir soru değil; ciddi, kısa ve net bir tonla konuş, şakalaşma.\n" +
+            "1) ŞİMDİ sadece selam ver ve sor: 'Selam Emir, ${job.optString("title").take(60)} işi güvenlik için durdu, iki dakikan var mı?' Cevabını bekle.\n" +
+            "2) 'Evet' derse en fazla iki kısa cümleyle söyle: hangi dosya değişmiş, 'hooks' (komut çalıştırır), 'mcpServers' ya da " +
+            "görünmez karakter bilgisi varsa onu özellikle vurgula. Sonra sor: 'Bu değişikliği sen mi yaptın?'\n" +
+            "3) Emir açıkça 'evet, ben yaptım' derse answer_job aracını çağır (job_id=${job.optString("id")}, answer='Evet benim'). " +
+            "Emin değilse, 'hayır', 'bilmiyorum' ya da duraksarsa answer_job'u ÇAĞIRMA; 'Tamam, iş durdu, dosyalara bir bak' de. " +
+            "Onaylamasını sen önerme, ikna etmeye çalışma.\n" +
+            "4) 'Sonra' derse 'Tamam, soru bildirimde duruyor' de ve end_call ile kapat.\n" +
+            "SORU: ${job.optString("question")}"
+
     private fun questionPrompt(job: JSONObject): String {
+        if (isSealQuestion(job)) return sealPrompt(job)
         val opts = questionOptions(job)
         return "[Görev çözücü – bu mesajı Emir yazmadı, sistem notudur] Emir'in devrettiği iş bir kararda takıldı ve " +
             "tek bir soru bıraktı. Emir'i bu yüzden aradın ve telefonu açtı.\n" +

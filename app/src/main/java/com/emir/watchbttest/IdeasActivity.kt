@@ -153,12 +153,12 @@ class IdeasActivity : Page() {
         jobs.forEach { j ->
             val st = when (j.optString("status")) {
                 "ready" -> "PR hazır"; "report" -> "Rapor"; "nochange" -> "Değişiklik yok"
-                "question" -> "Sana soru soruyor"; "answered" -> "Cevaplandı, devam ediyor"; "expired" -> "Soru zaman aşımına uğradı"
+                "question" -> if (IdeaInbox.isSealQuestion(j)) "🔒 Mühür sorusu: ajan dosyası değişmiş" else "Sana soru soruyor"; "answered" -> "Cevaplandı, devam ediyor"; "expired" -> "Soru zaman aşımına uğradı"
                 else -> "Tamamlanamadı"
             }
             val color = when (j.optString("status")) {
                 "ready", "report" -> Palette.OK; "nochange", "answered", "expired" -> Palette.MUTED
-                "question" -> Palette.ACCENT; else -> Palette.BAD
+                "question" -> if (IdeaInbox.isSealQuestion(j)) Palette.BAD else Palette.ACCENT; else -> Palette.BAD
             }
             val c = card()
             c.meta("${j.optString("created_at").take(16).replace('T', ' ')}  ·  $st" + (if (j.optBoolean("merged")) "  ·  birleştirildi" else ""), color)
