@@ -42,6 +42,7 @@ object ToolCatalog {
         "start_web_job" to "internette araştır, web işi, siteye bak, sayfa incele, araştırma işi, tarayıcı",
         "explain_job" to "işi anlat, ne yaptı, iş açıklaması, sonuç özeti, iş neden",
         "job_note" to "işe not ekle, iş notu, yeni talimat, ek istek",
+        "job_recap" to "anlat, iş ne oldu, son durum, bilgisayardaki iş, test kırıldı, soru sordu, önemli anlar",
         "job_stop" to "işi durdur, işi bitir, iptal, arka plan işi",
         "open_file_part" to "dosya parçası, devamını oku, uzun dosya, bölüm aç",
         "mark_review_asked" to "haftalık tekrar, hafıza tekrarı, soruldu, tekrar sorusu",

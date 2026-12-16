@@ -145,6 +145,70 @@ class T(unittest.TestCase):
             runner.main()
             self.assertEqual("queued", json.load(open(jf))[0]["status"])  # kuru çalıştırma kaydı değiştirmez
 
+    # ---- iş anları (issue 79) ----
+    @staticmethod
+    def _use(id_, name, **inp):
+        return json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": id_, "name": name, "input": inp}]}})
+
+    @staticmethod
+    def _res(id_, text, err=False):
+        return json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": id_, "content": text, "is_error": err}]}})
+
+    def test_milestones_from_sample_stream(self):
+        lines = [
+            json.dumps({"type": "system", "subtype": "init"}),
+            self._use("t1", "Bash", command="python -m pytest -q"),
+            self._res("t1", "Exit code 1\n1 failed", err=True),
+            self._use("t2", "Bash", command="python -m pytest -q"),
+            self._res("t2", "5 passed"),
+            self._use("t3", "Bash", command="ls -la"),
+            self._res("t3", "x"),
+            self._use("q1", "AskUserQuestion", questions=[{"question": "Hangi dal?"}]),
+        ]
+        got = runner.parse_milestones(lines)
+        self.assertEqual(["test_kirik", "test_gecti", "soru"], [k for k, _ in got])
+        self.assertIn("Hangi dal?", got[2][1])
+
+    def test_question_file_write_is_question(self):
+        got = runner.parse_milestones([self._use("w", "Write", file_path="/x/.runner-out/question.txt", content="A mı B mi?")])
+        self.assertEqual("soru", got[0][0])
+
+    def test_pr_create_result(self):
+        got = runner.parse_milestones([self._use("p", "Bash", command="gh pr create --title x"), self._res("p", "https://github.com/a/b/pull/3")])
+        self.assertEqual(["pr_hazir"], [k for k, _ in got])
+
+    def test_parser_garbage_is_silent(self):
+        for bad in ["", "düz metin", "{bozuk", "[]", '{"message": 5}', '{"message": {"content": [1, null]}}', "{\"type\": \"user\"}"]:
+            self.assertEqual([], runner.parse_milestones([bad]))
+
+    def test_milestones_send_signed_and_throttled(self):
+        sent, t = [], [0.0]
+        m = runner.Milestones("job-1", env={}, sender=lambda env, *a, **k: sent.append((a, k)) or True, clock=lambda: t[0])
+        m.on_line(self._use("t1", "Bash", command="pytest"))
+        m.on_line(self._res("t1", "Exit code 1", err=True))
+        t[0] = 10
+        m.on_line(self._use("t2", "Bash", command="pytest"))
+        m.on_line(self._res("t2", "Exit code 1", err=True))  # 60 sn dolmadan ikinci titreşim yok
+        self.assertEqual(1, len(sent))
+        self.assertEqual(("laptop-runner", "job_milestone", "test_kirik: Test kırıldı."), sent[0][0])
+        t[0] = 100
+        self.assertTrue(m.emit("pr_hazir", "PR hazır."))
+        self.assertFalse(m.emit("pr_hazir", "PR hazır."))  # PR bir kez
+        self.assertFalse(m.emit("baska", "x"))              # üç/dört tür dışı gönderilmez
+
+    def test_send_event_signature_and_noop(self):
+        import hashlib, hmac
+        self.assertFalse(runner.send_event({}, "s", "t", "x"))  # ayar yok → sessizce yapma
+        reqs = []
+        ok = runner.send_event({"EVENT_TOPIC": "kon", "EVENT_SECRET": "gizli"}, "laptop-runner", "job_milestone", "soru: a",
+                               dedup="d", now_ms=123, opener=lambda r, timeout: reqs.append(r))
+        self.assertTrue(ok)
+        body = json.loads(reqs[0].data)
+        canon = "\n".join([body["id"], "123", "laptop-runner", "job_milestone", "", "d", "soru: a"])
+        self.assertEqual(hmac.new(b"gizli", canon.encode(), hashlib.sha256).hexdigest(), body["sig"])
+        self.assertFalse(runner.send_event({"EVENT_TOPIC": "k", "EVENT_SECRET": "s"}, "a", "b", "c",
+                                           opener=lambda r, timeout: 1 / 0))  # ağ hatası fırlatmaz
+
 
 if __name__ == "__main__":
     unittest.main()

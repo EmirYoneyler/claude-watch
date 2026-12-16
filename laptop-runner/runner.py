@@ -7,7 +7,7 @@ o iş mevcut GitHub Actions akışında (agent.yml) olduğu gibi çalışır.
 
 Yalnızca standart kütüphane + `gh` ve `docker` komutları. Ayrıntı: README.md
 """
-import argparse, base64, json, os, shlex, shutil, subprocess, sys, time
+import argparse, base64, hashlib, hmac, json, os, re, shlex, shutil, subprocess, sys, threading, time, urllib.request, uuid
 from datetime import datetime, timedelta, timezone
 
 import agent_seal  # ajan dosyası mührü (issue 77)
@@ -51,14 +51,164 @@ def sandbox_ready(template, which=None, runner=None):
     return True, ""
 
 
-def launch_agent(args, target, claude_args):
-    """Ajanı başlatan TEK yer. Her zaman kutu komutuyla, anahtarsız ortamla ve süre sınırıyla çalışır."""
+def launch_agent(args, target, claude_args, on_line=None):
+    """Ajanı başlatan TEK yer. Her zaman kutu komutuyla, anahtarsız ortamla ve süre sınırıyla çalışır.
+
+    on_line verilirse çıktı satır satır okunur ve her satır on_line'a verilir (issue 79); on_line hata verirse
+    yutulur, iş etkilenmez. Verilmezse eski davranış: tek seferde bekle."""
     cmd = shlex.split(args.sandbox_cmd.format(workspace=target)) + claude_args
+    if on_line is None:
+        try:
+            return subprocess.run(cmd, text=True, capture_output=True, cwd=target,
+                                  env=clean_env(os.environ), timeout=args.timeout)
+        except subprocess.TimeoutExpired as e:
+            return subprocess.CompletedProcess(cmd, 124, "", f"Süre doldu ({args.timeout} sn); iş durduruldu. {e}")
+    proc = subprocess.Popen(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=target,
+                            env=clean_env(os.environ))
+    timed_out = []
+
+    def kill():
+        timed_out.append(True)
+        proc.kill()
+    timer = threading.Timer(args.timeout, kill)
+    timer.start()
+    err_buf = []
+    t = threading.Thread(target=lambda: err_buf.append(proc.stderr.read()), daemon=True)
+    t.start()
+    lines = []
     try:
-        return subprocess.run(cmd, text=True, capture_output=True, cwd=target,
-                              env=clean_env(os.environ), timeout=args.timeout)
-    except subprocess.TimeoutExpired as e:
-        return subprocess.CompletedProcess(cmd, 124, "", f"Süre doldu ({args.timeout} sn); iş durduruldu. {e}")
+        for line in proc.stdout:
+            lines.append(line)
+            try:
+                on_line(line)
+            except Exception:  # ayrıştırıcı/gönderici hatası işi bozmaz
+                pass
+        proc.wait()
+    finally:
+        timer.cancel()
+    t.join(5)
+    err = "".join(err_buf)
+    if timed_out:
+        return subprocess.CompletedProcess(cmd, 124, "".join(lines), f"Süre doldu ({args.timeout} sn); iş durduruldu. {err}")
+    return subprocess.CompletedProcess(cmd, proc.returncode, "".join(lines), err)
+
+
+# ---- İş anları (issue 79): ajanın akış çıktısından "soru / test kırıldı / test geçti / PR hazır" ayıklama ----
+# DOĞRULANMADI (kontrol et): Claude Code'un `--output-format stream-json --verbose` satır biçimi sürümle değişebilir.
+# Burada varsayılan: her satır bir JSON; "assistant" iletisinde content[].type=="tool_use" (name, input, id),
+# "user" iletisinde content[].type=="tool_result" (tool_use_id, is_error, content). Biçim tutmazsa hiçbir an çıkmaz
+# ve iş eskisi gibi yürür (yalnızca job_status ile sorulabilir).
+MILESTONE_KINDS = ("soru", "test_kirik", "test_gecti", "pr_hazir")
+TEST_CMD = re.compile(r"\b(pytest|unittest|npm (run )?test|yarn test|go test|mvn\b.*\btest|gradlew?\b.*\btest|cargo test)\b")
+PR_CMD = re.compile(r"\bgh pr create\b")
+
+
+def _result_text(content):
+    if isinstance(content, list):
+        return " ".join(c.get("text", "") for c in content if isinstance(c, dict))
+    return content if isinstance(content, str) else ""
+
+
+class MilestoneParser:
+    """Satır satır akış çıktısı → [(tür, tek cümle)]. Durumludur (hangi komut test, hangisi PR). Hata verirse boş döner."""
+
+    def __init__(self):
+        self.pending = {}  # tool_use_id → "test" | "pr"
+
+    def feed(self, line):
+        try:
+            return self._feed(line)
+        except Exception:
+            return []
+
+    def _feed(self, line):
+        line = line.strip()
+        if not line.startswith("{"):
+            return []
+        msg = json.loads(line)
+        content = (msg.get("message") or {}).get("content")
+        if not isinstance(content, list):
+            return []
+        out = []
+        for c in content:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "tool_use":
+                name, inp = c.get("name", ""), c.get("input") or {}
+                cmd = str(inp.get("command", "")) if name == "Bash" else ""
+                if name == "AskUserQuestion":
+                    q = ((inp.get("questions") or [{}])[0] or {}).get("question") or inp.get("question") or ""
+                    out.append(("soru", "Ajan sana bir soru soruyor" + (": " + str(q)[:120] if q else ".")))
+                elif name in ("Write", "Edit") and str(inp.get("file_path", "")).endswith("question.txt"):
+                    q = str(inp.get("content") or inp.get("new_string") or "")
+                    out.append(("soru", "Ajan sana bir soru soruyor" + (": " + q.strip()[:120] if q.strip() else ".")))
+                elif PR_CMD.search(cmd):
+                    self.pending[c.get("id")] = "pr"
+                elif TEST_CMD.search(cmd):
+                    self.pending[c.get("id")] = "test"
+            elif c.get("type") == "tool_result":
+                what = self.pending.pop(c.get("tool_use_id"), None)
+                text = _result_text(c.get("content"))
+                failed = bool(c.get("is_error")) or text.lstrip().startswith("Exit code")
+                if what == "test":
+                    out.append(("test_kirik", "Test kırıldı.") if failed else ("test_gecti", "Testler geçti."))
+                elif what == "pr" and not failed:
+                    out.append(("pr_hazir", "PR hazır."))
+        return out
+
+
+def parse_milestones(lines):
+    """Satır listesinden tüm anlar (deneme/test için kolaylık)."""
+    p = MilestoneParser()
+    return [m for line in lines for m in p.feed(line)]
+
+
+def send_event(env, source, type_, text, dedup="", now_ms=None, opener=None):
+    """Olay kapısına imzalı olay gönderir (docs/olay-kapisi/README.md). EVENT_TOPIC/EVENT_SECRET yoksa hiçbir şey yapmaz.
+    Başarılıysa True; her hata False döner, asla fırlatmaz."""
+    try:
+        topic, secret = env.get("EVENT_TOPIC", ""), env.get("EVENT_SECRET", "")
+        if not topic or not secret:
+            return False
+        server = env.get("EVENT_SERVER", "https://ntfy.sh").rstrip("/")
+        id_ = uuid.uuid4().hex
+        ts = now_ms if now_ms is not None else int(time.time() * 1000)
+        canon = "\n".join([id_, str(ts), source, type_, "", dedup, text])
+        sig = hmac.new(secret.encode(), canon.encode(), hashlib.sha256).hexdigest()
+        body = {"id": id_, "ts": ts, "source": source, "type": type_, "text": text, "sig": sig}
+        if dedup:
+            body["dedup"] = dedup
+        req = urllib.request.Request(f"{server}/{topic}", json.dumps(body).encode())
+        (opener or urllib.request.urlopen)(req, timeout=5)
+        return True
+    except Exception:
+        return False
+
+
+class Milestones:
+    """Anları olay kapısına 'job_milestone' olarak gönderir. Metin: "<tür>: <cümle>" (EventTriage türü buradan okur).
+    Aynı tür bir iş için en çok her 60 sn'de bir gönderilir (titreşim yağmuru olmasın); pr_hazir işte bir kez."""
+
+    def __init__(self, job_id, env=None, sender=None, clock=time.monotonic):
+        self.job_id, self.env = job_id, env if env is not None else os.environ
+        self.sender, self.clock = sender or send_event, clock
+        self.parser, self.last, self.count, self.pr_sent = MilestoneParser(), {}, 0, False
+
+    def emit(self, kind, sentence):
+        if kind not in MILESTONE_KINDS or (kind == "pr_hazir" and self.pr_sent):
+            return False
+        now = self.clock()
+        if kind in self.last and now - self.last[kind] < 60:
+            return False
+        self.last[kind] = now
+        self.pr_sent = self.pr_sent or kind == "pr_hazir"
+        self.count += 1
+        return self.sender(self.env, "laptop-runner", "job_milestone", f"{kind}: {sentence}",
+                           dedup=f"{self.job_id}:{kind}:{self.count}")
+
+    def on_line(self, line):
+        for kind, sentence in self.parser.feed(line):
+            self.emit(kind, sentence)
 
 
 def pick_jobs(jobs):
@@ -184,12 +334,16 @@ def do_job(args, job):
         before = seal["before"]
     prompt = build_prompt(guide, task, paths)
     # Sandbox komutu (varsayılan: `docker sandbox run claude ... --`) claude'u kendisi başlatır; yalnızca argümanlar eklenir.
-    claude = ["-p", prompt, "--dangerously-skip-permissions", "--max-turns", "120", "--output-format", "text"]
+    stream = not getattr(args, "no_milestones", False)
+    # Anlar için akış biçimi (DOĞRULANMADI: kontrol et); --no-milestones eski düz çıktıya döner.
+    fmt = ["--output-format", "stream-json", "--verbose"] if stream else ["--output-format", "text"]
+    claude = ["-p", prompt, "--dangerously-skip-permissions", "--max-turns", "120"] + fmt
     if args.dry_run:
         cmd = shlex.split(args.sandbox_cmd.format(workspace=target)) + claude
         print("[kuru çalıştırma]", " ".join(shlex.quote(c[:60]) for c in cmd))
         return None
-    r = launch_agent(args, target, claude)
+    ms = Milestones(jid) if stream else None
+    r = launch_agent(args, target, claude, ms.on_line if ms else None)
     log = r.stdout + r.stderr
     if repo:  # ajanın kendi yazdığı ajan dosyası değişikliği mühre işlenir (birleşince sorusuz kabul edilir)
         try:
@@ -218,6 +372,8 @@ def do_job(args, job):
         url = p.stdout.strip().splitlines()[-1] if p.returncode == 0 and p.stdout.strip() else ""
         if url.rsplit("/", 1)[-1].isdigit():
             pr_number = int(url.rsplit("/", 1)[-1])
+        if url and ms:  # ajan PR'ı kendisi açmadıysa koşucu açar; "PR hazır" anı burada kesin
+            ms.emit("pr_hazir", "PR hazır: " + (job.get("title") or br)[:100])
     report = read(paths["REPORT_FILE"])
     status = decide_status(changes, bool(report), bool(read(paths["QUESTION_FILE"])), ok, repo)
     res = {"status": status, "pr_url": url, "pr_number": pr_number, "ran_on": "laptop", "sandboxed": True,
@@ -240,6 +396,7 @@ def main():
     ap.add_argument("--sandbox-cmd", default=DEFAULT_SANDBOX_CMD, help="{workspace} yer tutucusu kullanılır")
     ap.add_argument("--timeout", type=int, default=3600, help="bir işin en uzun süresi (saniye)")
     ap.add_argument("--interval", type=int, default=60, help="saniye; 0 = bir kez bak ve çık")
+    ap.add_argument("--no-milestones", action="store_true", help="iş anlarını (soru, test, PR) olay kapısına gönderme; düz çıktı")
     ap.add_argument("--dry-run", action="store_true", help="işi çalıştırma, komutu yazdır")
     args = ap.parse_args()
     while True:

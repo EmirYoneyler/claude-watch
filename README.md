@@ -18,6 +18,7 @@ uygulamayla yarışmak hedef değil; ayrışma **araçlarda ve hafızada**.
 | Verdiğin sözler (`tools/CommitmentTools.kt`: `sozlerim`, `soz_ekle`, `soz_kapat`, `soz_ertele`) | Yok | "Cuma'ya yetiştiririm" gibi sözleri tutar, zamanı gelince hatırlatır |
 | Eller (`tools/HandTools.kt`: `hand_create`, `hand_run`, `hand_list`, `hand_delete`) | Yok | Sesle tarif ettiğin küçük otomasyonları (web, belge, zamanlanmış iş) oluşturur ve çalıştırır |
 | İşler (`tools/JobTools.kt`: `job_status`, `job_note`, `job_stop`, `explain_job`) | Yok | Claude Code'a devredilen işi izler, sürerken not ekler, durdurur, sonucu anlatır |
+| Claude Code sesli sohbet (resmî masa başı beta; ayrıntılar kesin değil, arama başlıklarından) | Yok | Bilgisayardan uzakta, saatten ve yalnızca önemli anlarda: devredilen iş soru sorunca, test kırılınca ya da PR hazır olunca saatte tek cümle + titreşim; `job_recap` ("anlat") son 5 anı iki cümlede söyler, "dur, önce testi düzelt" diyerek `job_note` / `job_stop` ile yön verirsin |
 | Geri arama (`tools/CallbackTool.kt`: `schedule_call`) | Yok | "20 dakika sonra beni ara" der; zamanı gelince Jarvis seni kendisi arar |
 | Gece hafıza turu (`Dream.kt`) | Yok | Her gece günün görüşmelerini gözden geçirir, hafızayı düzenler; her değişiklik geri alınabilir, sabah okunur |
 | Refleks (`Reflex.kt`) | Yok | "Saat kaç", "müziği durdur" gibi komutlar Claude'a gitmeden anında yapılır |
