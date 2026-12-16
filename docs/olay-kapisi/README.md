@@ -33,3 +33,9 @@ def send(server, topic, secret, source, type_, text, score=None, dedup=""):
 - İmzası geçersiz, 3 günden eski ya da gelecek tarihli ileti işlenmez. Aynı `id` ikinci kez işlenmez.
 - Olay metni dış veridir: modele "güvenilmeyen veri" çerçevesinde verilir, olaydan araç çalıştırılmaz.
 - **Herkese açık ntfy.sh'ta konu adını bilen herkes olayları OKUYABİLİR** (imza yalnızca sahtesini engeller). Olay metnine gizli bilgi koyma; gizlilik gerekirse ntfy'yi kendi sunucunda çalıştır (`docker run -p 80:80 binwiederhier/ntfy serve`) ve `EVENT_SERVER`'a yaz.
+
+## `job_milestone` (laptop-runner iş anları, issue 79)
+`laptop-runner/runner.py` ajanın akış çıktısından anları ayıklar ve `source=laptop-runner`, `type=job_milestone` olarak yollar
+(`EVENT_TOPIC` / `EVENT_SECRET` / `EVENT_SERVER` ortam değişkenleri yoksa hiçbir şey göndermez). `text` biçimi: `<tür>: <tek cümle>`.
+Telefonda `EventTriage` yalnızca `soru`, `test_kirik`, `pr_hazir` türlerini bildirime (saate titreşim) çevirir; `test_gecti` ve diğerleri
+sessizce kaydedilir (model çağrılmaz). "İş ne oldu, anlat" → `job_recap` aracı son 5 anı iki cümlede söyler.

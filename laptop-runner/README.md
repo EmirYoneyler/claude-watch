@@ -47,3 +47,9 @@ Gerekenler: `python3`, `gh` (giriş yapılmış, idea-scout'a yazma izni), `dock
 - Araştırma raporu `reports/` altına commit'lenmiyor, yalnızca `report_text` alanına kısaltılarak yazılıyor.
 - Kayıt güncellemesi contents API ile yapılır; `agent.yml` ile aynı anda yazılırsa çakışma olabilir (5 kez yeniden dener).
 - Tüm yeni dosyalar `laptop-runner/` altında; telefon uygulamasında görünen bir özellik değildir.
+
+## İş anları (issue 79)
+Ajan `--output-format stream-json --verbose` ile başlatılır; çıktı satır satır okunur, "soru soruyor / test kırıldı / test geçti / PR hazır"
+anları olay kapısına `job_milestone` olarak gönderilir (bkz. `docs/olay-kapisi/README.md`). Gönderim için ortamda `EVENT_TOPIC` ve
+`EVENT_SECRET` olmalı (koşucu sürecinde; kutuya geçmez). **Kontrol et:** akış satır biçimi Claude Code sürümüne göre değişebilir; tutmazsa
+hiç an çıkmaz, iş eskisi gibi çalışır. `--no-milestones` eski düz çıktıya döner. Aynı tür an 60 sn'de bir, PR bir kez gönderilir.

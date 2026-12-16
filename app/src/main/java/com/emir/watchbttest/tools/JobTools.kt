@@ -313,6 +313,33 @@ class JobStatusTool : AssistantTool {
     }
 }
 
+/**
+ * "Anlat" (issue 79): bilgisayardaki işin son 5 önemli anını (soru, test kırıldı/geçti, PR hazır) iki cümlede sesli özetletir.
+ * Anlar olay kapısından gelir (events/, kaynak laptop-runner, tür job_milestone); veri telefondaki olay geçmişinden okunur.
+ */
+class JobRecapTool(private val app: Context) : AssistantTool {
+    override val name = "job_recap"
+    override val description =
+        "Bilgisayarda çalışan Claude Code işinin son 5 önemli anını (ajan soru sordu, test kırıldı, test geçti, PR hazır) " +
+            "iki cümlede özetletir. Emir 'iş ne oldu', 'son durumu anlat', 'bilgisayardaki işte ne oluyor' dediğinde kullan. " +
+            "Biten işin PR'ını anlatmak için explain_job. Anlar ana ekran → Olay kapısı sayfasında da okunur; " +
+            "yalnızca bilgisayar koşucusuyla çalışan işlerde görünür."
+    override val inputSchema = objectSchema()
+
+    override fun run(input: JSONObject): String {
+        val items = com.emir.watchbttest.events.EventStore.get(app).recent(hours = 72)
+            .filter { it.event.type == com.emir.watchbttest.events.EventTriage.MILESTONE_TYPE }
+            .take(5)
+        if (items.isEmpty()) return "Bilgisayardaki işten henüz önemli bir an gelmedi. Emir'e bunu söyle; süren işler için job_status'a bak."
+        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale("tr"))
+        return "Son ${items.size} an (yeniden eskiye). Bunları EN FAZLA İKİ cümlede, sade Türkçeyle özetle; uydurma, sıralamayı koru. " +
+            "Soru varsa Emir'e cevabını sor, test kırıksa 'dur, önce testi düzelt' diyebileceğini hatırlat (job_note / job_stop).\n" +
+            items.joinToString("\n") { "- ${fmt.format(java.util.Date(it.handledAt))} " +
+                com.emir.watchbttest.events.EventTriage.milestoneSentence(it.event) +
+                " [${com.emir.watchbttest.events.EventTriage.milestoneKind(it.event)}]" }
+    }
+}
+
 /** "O işe şunu da ekle": süren işe not bırakır; ajan bir sonraki adımından sonra okur. */
 class JobNoteTool : AssistantTool {
     override val name = "job_note"

@@ -137,6 +137,23 @@ object EventTriage {
         EventRule("", "job_failed", null, null, Decision.NOTIFY, builtIn = true)
     )
 
+    /**
+     * İş anları (issue 79): laptop-runner `job_milestone` türünde, metni "<tür>: <cümle>" olarak yollar.
+     * Yalnızca ÜÇ tür saate geçer: soru, test_kirik, pr_hazir. test_gecti ve bilinmeyen her şey sessizce kaydedilir.
+     * Model çağrılmaz. İş anı değilse null (normal ayıklama sürer).
+     */
+    const val MILESTONE_TYPE = "job_milestone"
+    private val MILESTONE_NOTIFY = setOf("soru", "test_kirik", "pr_hazir")
+
+    fun milestoneKind(e: Event): String = e.text.substringBefore(':', "").trim().lowercase()
+
+    /** Saatte/bildirimde gösterilecek tek cümle ("soru: ..." ön eki atılır). */
+    fun milestoneSentence(e: Event): String = e.text.substringAfter(':', e.text).trim().take(140).ifBlank { e.text.take(140) }
+
+    fun milestoneDecision(e: Event): Decision? =
+        if (e.type != MILESTONE_TYPE) null
+        else if (milestoneKind(e) in MILESTONE_NOTIFY) Decision.NOTIFY else Decision.SILENT
+
     /** Karar [by]: "kural" ya da "hazır kural" (kuralla verildi), null: kural yok (modele sorulur). */
     class RuleHit(val decision: Decision, val rule: EventRule)
 
@@ -214,7 +231,10 @@ object EventTriage {
             var note: String
             var decision: Decision
             val hit = matchRule(e, EventRules.get(app).all())
-            if (hit != null) {
+            val milestone = milestoneDecision(e)
+            if (milestone != null) {
+                decision = milestone; by = "hazır kural"; note = "iş anı: ${milestoneKind(e)}"
+            } else if (hit != null) {
                 decision = hit.decision
                 by = if (hit.rule.builtIn) "hazır kural" else "kural"
                 note = hit.rule.describe()
@@ -260,7 +280,9 @@ object EventTriage {
                         .put("text", e.text).also { o -> e.score?.let { o.put("score", it) } }
                 )
             }
-            Decision.NOTIFY -> Notifier.showEvent(app, e.source, e.text.ifBlank { e.type })
+            Decision.NOTIFY -> Notifier.showEvent(
+                app, e.source, if (e.type == MILESTONE_TYPE) milestoneSentence(e) else e.text.ifBlank { e.type }
+            )
             Decision.SILENT -> {}
         }
     }

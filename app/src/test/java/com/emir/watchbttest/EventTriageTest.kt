@@ -179,4 +179,22 @@ class EventTriageTest {
         assertEquals(Decision.NOTIFY, lim(12, 1, 2))
         assertEquals(Decision.SILENT, EventTriage.applyCallLimits(Decision.SILENT, 3, 99, 99, 3, 2, 10, 22).first)
     }
+
+    // ---- iş anları (issue 79): yalnızca üç tür saate geçer ----
+
+    @Test fun milestoneOnlyThreeKindsNotify() {
+        fun d(text: String) = EventTriage.milestoneDecision(ev(source = "laptop-runner", type = "job_milestone", text = text))
+        assertEquals(Decision.NOTIFY, d("soru: Ajan sana bir soru soruyor: Hangi dal?"))
+        assertEquals(Decision.NOTIFY, d("test_kirik: Test kırıldı."))
+        assertEquals(Decision.NOTIFY, d("pr_hazir: PR hazır."))
+        assertEquals(Decision.SILENT, d("test_gecti: Testler geçti."))
+        assertEquals(Decision.SILENT, d("baska: x"))
+        assertEquals(Decision.SILENT, d("ön eksiz metin"))
+    }
+
+    @Test fun milestoneIgnoresOtherTypesAndStripsPrefix() {
+        assertNull(EventTriage.milestoneDecision(ev(type = "new_job")))
+        val e = ev(type = "job_milestone", text = "test_kirik: Test kırıldı.")
+        assertEquals("Test kırıldı.", EventTriage.milestoneSentence(e))
+    }
 }

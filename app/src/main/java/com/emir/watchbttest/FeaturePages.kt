@@ -118,6 +118,7 @@ class SkillsActivity : Page() {
             Skill("cancel_task", "İşi iptal et", "O işi iptal et"),
             Skill("job_status", "İş ne durumda?", "Süren iş ne durumda?", "Süren işin son 3 adımını söyler (şimdilik yalnızca araştırma işlerinde)."),
             Skill("job_note", "Süren işe not ekle", "O işe şunu da ekle: rakip fiyatlarına da bak", "Not GitHub'da ayrı bir dala yazılır; ajan 1-2 dakikada okur, özetinde \"Şu notunu aldım\" der. Yalnızca araştırma işleri."),
+            Skill("job_recap", "Bilgisayardaki iş: son anlar", "İş ne oldu, anlat", "Bilgisayar koşucusunda çalışan işin son 5 anını (soru, test kırıldı/geçti, PR hazır) iki cümlede söyler. Yalnızca soru, kırık test ve PR hazır anları saate titreşimle gelir; gerisi Olay kapısı sayfasında sessizce durur."),
             Skill("job_stop", "Süren işi nazikçe bitir", "O işi dur, elindekini özetle", "Ajan elindekini özetleyip biter. Sonuç istemiyorsan \"İşi iptal et\"."),
             Skill("start_web_job", "Web eli (salt okunur)", "Yurtiçi'de şu kargoyu takip et: 1234567", "Bulutta bir tarayıcı siteye girer, adımların ekran görüntüsünü saklar; ana ekran → Web eli. Giriş/şifre gerektiren işler yok. Son tıktan önce ekran görüntüsüyle saatten sorar."),
             Skill("read_report", "Raporu oku", "Araştırma raporunu oku"),
