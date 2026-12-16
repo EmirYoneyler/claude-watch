@@ -10,6 +10,8 @@ Yalnızca standart kütüphane + `gh` ve `docker` komutları. Ayrıntı: README.
 import argparse, base64, json, os, shlex, shutil, subprocess, sys, time
 from datetime import datetime, timedelta, timezone
 
+import agent_seal  # ajan dosyası mührü (issue 77)
+
 OUT_DIR_NAME = ".runner-out"  # hedef repo içinde; git'e girmez (.git/info/exclude)
 # DOĞRULANMADI: Docker Sandbox komut biçimi. Gerekirse --sandbox-cmd ile değiştir.
 DEFAULT_SANDBOX_CMD = "docker sandbox run claude {workspace} --"
@@ -130,6 +132,13 @@ def read(path):
         return ""
 
 
+def seal_store(args):
+    """Mühür dosyası idea-scout'ta (state/agent-seals.json); --seals-file verilirse yerel dosya (deneme için)."""
+    if getattr(args, "seals_file", None):
+        return agent_seal.FileStore(args.seals_file)
+    return agent_seal.GhStore(args.scout_repo)
+
+
 def do_job(args, job):
     jid, repo, issue = job["id"], job.get("repo", ""), job.get("issue")
     if not args.dry_run:
@@ -160,6 +169,19 @@ def do_job(args, job):
         r = run(["gh", "issue", "view", str(issue), "--repo", repo, "--json", "title,body,number",
                  "--jq", '"## Issue #\\(.number): \\(.title)\\n\\n\\(.body)"'])
         task += "\n\n" + r.stdout
+    # Ajan dosyası mührü (issue 77): CLAUDE.md/.claude/.mcp.json... onaylanan hâlden farklıysa iş BAŞLAMAZ.
+    before = {}
+    if repo and not args.dry_run:
+        store = seal_store(args)
+        try:
+            seal = agent_seal.check_job(store, repo, target, summary_file=paths["SUMMARY_FILE"])
+        except (RuntimeError, OSError, ValueError) as e:
+            return {"status": "failed", "summary": "Ajan dosyası mührü okunamadı, iş başlatılmadı: " + str(e)[:200]}
+        if not seal["proceed"]:
+            return {"status": "question", "ran_on": "laptop", "sandboxed": True, "question": seal["question"],
+                    "summary": read(paths["SUMMARY_FILE"]) or "Ajan dosyaları değişmiş; iş başlamadı.",
+                    "finished_at": datetime.now(timezone(timedelta(hours=3))).isoformat(timespec="seconds")}
+        before = seal["before"]
     prompt = build_prompt(guide, task, paths)
     # Sandbox komutu (varsayılan: `docker sandbox run claude ... --`) claude'u kendisi başlatır; yalnızca argümanlar eklenir.
     claude = ["-p", prompt, "--dangerously-skip-permissions", "--max-turns", "120", "--output-format", "text"]
@@ -169,6 +191,11 @@ def do_job(args, job):
         return None
     r = launch_agent(args, target, claude)
     log = r.stdout + r.stderr
+    if repo:  # ajanın kendi yazdığı ajan dosyası değişikliği mühre işlenir (birleşince sorusuz kabul edilir)
+        try:
+            agent_seal.finish_job(seal_store(args), repo, target, before)
+        except (RuntimeError, OSError, ValueError) as e:
+            print("uyarı: ajan dosyası mührüne işlenemedi:", e, file=sys.stderr)
     with open(os.path.join(out, "claude.log"), "w", encoding="utf-8") as f:
         f.write(log)
     ok = r.returncode == 0
@@ -207,6 +234,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--scout-repo", default="EmirYoneyler/idea-scout")
     ap.add_argument("--jobs-file", help="jobs.json yerel kopyası (denemek için); verilmezse gh ile okunur")
+    ap.add_argument("--seals-file", help="agent-seals.json yerel kopyası (denemek için); verilmezse idea-scout'tan gh ile")
     ap.add_argument("--guide-dir", required=True, help="idea-scout'un solver/ klasörü (PROMPT.md, RESEARCH.md)")
     ap.add_argument("--work-dir", default=os.path.expanduser("~/.claude-runner"))
     ap.add_argument("--sandbox-cmd", default=DEFAULT_SANDBOX_CMD, help="{workspace} yer tutucusu kullanılır")

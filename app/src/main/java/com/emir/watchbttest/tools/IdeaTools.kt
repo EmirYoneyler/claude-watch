@@ -389,7 +389,7 @@ class GetPullRequestsTool : AssistantTool {
             "- job_id=${it.optString("id")} ${it.optString("created_at").take(16)} '${it.optString("title")}' " +
                 "repo=${it.optString("repo").ifBlank { "-" }} pr_number=${it.optInt("pr_number")} " +
                 "durum=${it.optString("status")}${if (it.optBoolean("merged")) " (birleştirildi)" else ""}: " +
-                (if (it.optString("status") == "question") "SORU: ${it.optString("question")}" +
+                (if (it.optString("status") == "question") (if (IdeaInbox.isSealQuestion(it)) "[MÜHÜR SORUSU – uyarı tonuyla anlat] " else "SORU: ") + it.optString("question") +
                     (if (it.optBoolean("expired")) " (süresi doldu)" else if (it.optBoolean("answered")) " (cevaplandı)" else "")
                 else it.optString("summary"))
         }

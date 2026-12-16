@@ -20,6 +20,14 @@ Bilgisayar kapalıysa bu program çalışmaz; işi `agent.yml` (Actions) aynen y
 - **Henüz yok:** repoyu kutunun içinde klonlama (şimdilik ana makinede klonlanıp klasör kutuya bağlanıyor), bellek sınırı,
   kit adları (Claude/GitHub kimlik kiti) — Docker belgesinden doğrulanmadı. Android emülatörü isteyen işler kutuda çalışmaz.
 
+## Ajan dosyası mührü (issue 77)
+İş başlamadan önce hedef repodaki `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `.mcp.json`, `.cursorrules` dosyalarının özeti
+idea-scout'taki `state/agent-seals.json` ile karşılaştırılır (`agent_seal.py`). İlk görülen repoda mühür yazılır ve iş sürer.
+Fark varsa iş **başlamaz**: kayıt `question` olur, soru "MÜHÜR SORUSU: ..." diye başlar (dosya adı, `hooks`/`mcpServers`,
+görünmez karakter). Emir "evet benim" derse devam işi (Actions) mührü yenileyip sürdürür. İş bitince ajanın kendi yazdığı
+değişiklik "beklenen" diye mühre işlenir. `--seals-file` ile yerel dosya kullanılabilir. Ayrıntı ve agent.yml adımları: `docs/ajan-muhru/README.md`.
+Sınır: mühür yalnızca değişimi yakalar. Yeniden kullanılan eski klon (`~/.claude-runner/<id>/target`) güncellenmez; bu öncesinden de böyleydi.
+
 ## Kullanım
     python3 laptop-runner/runner.py --guide-dir /yol/idea-scout/solver            # 60 sn'de bir bakar
     python3 laptop-runner/runner.py --guide-dir ... --interval 0 --dry-run          # komutu yazdır, çalıştırma
