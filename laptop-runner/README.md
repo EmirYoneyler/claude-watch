@@ -53,3 +53,6 @@ Ajan `--output-format stream-json --verbose` ile başlatılır; çıktı satır 
 anları olay kapısına `job_milestone` olarak gönderilir (bkz. `docs/olay-kapisi/README.md`). Gönderim için ortamda `EVENT_TOPIC` ve
 `EVENT_SECRET` olmalı (koşucu sürecinde; kutuya geçmez). **Kontrol et:** akış satır biçimi Claude Code sürümüne göre değişebilir; tutmazsa
 hiç an çıkmaz, iş eskisi gibi çalışır. `--no-milestones` eski düz çıktıya döner. Aynı tür an 60 sn'de bir, PR bir kez gönderilir.
+
+## Kablolu yedek kurulum
+Telefonun uygulama içi güncellemesi reddedilirse: `python laptop-runner/adb_kur.py` (en yeni APK'yı `gh` ile indirir, `adb install -r` ile kurar; `--dry-run` yalnızca komutu yazar).

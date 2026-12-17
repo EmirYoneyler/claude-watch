@@ -49,5 +49,24 @@ Resmî uygulamadan alınan tek özellik: konuşurken modeli seçebilmek.
 ./gradlew :app:assembleDebug       # telefon uygulaması
 ```
 
+### Android geliştirici doğrulaması (Ocak 2027)
+
+Google, Play dışından kurulan uygulamalar için geliştirici kaydı istemeye başlıyor. Jarvis Play'den değil,
+GitHub Actions'ın derlediği APK ile (`Updater.kt`) güncellendiği için kayıtsız kalırsa güncelleme engellenebilir.
+Tarihler, kapsam ve kurallar ülkeye/sürüme göre değişir; aşağıdakilerin hiçbiri kesin bilgi değildir.
+
+- **Kayıt hesabı:** Android Developer Console'da hesabı Emir açar (kimlik bilgisi ister). Hobi/öğrenci hesabının
+  cihaz sınırı ve Türkiye'nin hangi dalgada olduğu: *resmi yardım sayfasından kontrol et.*
+- **İmza anahtarı:** Tescil edilen sertifika, `DEBUG_KEYSTORE_B64` GitHub gizli değişkenindeki anahtardır
+  (Settings → Secrets → Actions). Anahtar repoya yazılmaz; yedeğini Emir güvenli bir yerde tutar. Her derlemenin
+  logunda "Imza parmak izini yazdir" adımı SHA-256 parmak izini gösterir; kayıtta bu verilir. Anahtar değişirse
+  üstüne kurulum ve kayıt bozulur.
+- **Paket adı:** `com.emir.watchbttest` (deneme adından kalma). Değiştirmek ayrı bir uygulama olur; karar ve taşıma
+  adımları için `docs/gelistirici-dogrulama.md`.
+- **Engellenirse:** Telefon "Güncelleme kurulamadı, bilgisayardan kur" der (saatte de görünür, hata günlükte).
+  Telefonu USB ile bağlayıp `python laptop-runner/adb_kur.py` çalıştır (`gh` ve `adb` gerekir). Kablolu kurulumun
+  muaf kalıp kalmadığı: *resmi yardım sayfasından kontrol et.*
+- Telefon Google hizmetsiz bir Huawei ise bu kural büyük olasılıkla uygulanmaz (*kontrol et*); o zaman yalnızca imza sabitleme kalır.
+
 Saat uygulaması `.github/workflows/watch.yml` ile derlenir (kısıtlar için `CLAUDE.md`). Gizli dosyalar
 (`local.properties`, `agconnect-services.json`, `watch-app-api6/cert/*`) repoda tutulmaz.

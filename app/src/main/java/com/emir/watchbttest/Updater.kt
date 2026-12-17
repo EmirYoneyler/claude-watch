@@ -10,6 +10,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.pm.PackageInstaller
 import com.emir.watchbttest.ideas.GitHub
+import com.emir.watchbttest.usage.FeatureLog
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -85,8 +86,29 @@ object Updater {
                 AppLog.log("Açılan ekranda 'Güncelle'ye bas.")
             } catch (e: Exception) {
                 AppLog.log("Güncelleme başarısız: ${e.message}")
+                if (e is SecurityException) {
+                    onInstallRejected(activity, PackageInstaller.STATUS_FAILURE)
+                }
             }
         }
+    }
+
+    /** Bilgisayardan kurulum komutu (laptop-runner/adb_kur.py aynı işi yapar; bu, elle yazılacak hali). */
+    const val ADB_COMMAND = "python laptop-runner/adb_kur.py"
+
+    /**
+     * Yedek yol: sistem kurulumu reddetti (örn. geliştirici doğrulaması engeli). Hatayı özellik
+     * karnesine yazar, saate haber verir ve bilgisayardan kurulum komutunu günlüğe bırakır.
+     */
+    fun onInstallRejected(context: Context, status: Int) {
+        try {
+            FeatureLog.init(context)
+            FeatureLog.record(FeatureLog.UPDATE_FAIL, false, FeatureLog.TEXT)
+        } catch (e: Exception) {
+            AppLog.log("Karneye yazılamadı: ${e.message}")
+        }
+        WatchLink.status("Güncelleme kurulamadı, bilgisayardan kur")
+        AppLog.log("Bilgisayardan kur: telefonu USB ile bağla, bilgisayarda '$ADB_COMMAND' çalıştır (hata kodu $status).")
     }
 
     /**
@@ -157,7 +179,14 @@ class UpdateReceiver : BroadcastReceiver() {
                 context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             PackageInstaller.STATUS_SUCCESS -> AppLog.log("Güncelleme kuruldu.")
-            else -> AppLog.log("Güncelleme kurulamadı ($status): ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                AppLog.log("Güncelleme kurulamadı ($status): $msg")
+                // Kullanıcı kendi vazgeçtiyse yedek yola gerek yok; engel/uyumsuzluk/imza sorunlarında var
+                if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                    Updater.onInstallRejected(context, status)
+                }
+            }
         }
     }
 }

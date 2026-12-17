@@ -106,6 +106,13 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
+      - name: Imza parmak izini yazdir
+        if: steps.secrets.outputs.publish == 'true'
+        run: |
+          # Geliştirici kaydına verilecek sertifika parmak izi (açık bilgidir, gizli değil). Her derlemede AYNI olmalı.
+          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android 2>/dev/null \
+            | grep -E 'SHA256:|SHA1:' | sed 's/^ *//' || echo "::warning::Parmak izi okunamadı"
+
       - name: Surumu yayinla
         if: steps.secrets.outputs.publish == 'true'
         env:
