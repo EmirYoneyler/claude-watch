@@ -19,8 +19,11 @@ object FeatureLog {
     /** Görüşme başında hızlı modelden büyük modele geçildi; araç değil sayaçtır, araç listesinde görünmez. */
     const val MODEL_SWITCH = "model_switch"
 
+    /** Güncelleme kurulumu sistem tarafından reddedildi (geliştirici doğrulaması vb.); sayaçtır, araç değil. */
+    const val UPDATE_FAIL = "guncelleme_kurulamadi"
+
     /** Araç olmayan sayaç kayıtları: araç satırlarına, çağrı ve hata sayılarına karışmaz. */
-    private val COUNTERS = setOf(REFLEX, MODEL_SWITCH)
+    private val COUNTERS = setOf(REFLEX, MODEL_SWITCH, UPDATE_FAIL)
 
     /** Olay kapısının açtığı aramalar: kaynak başına `olay_ara:<kaynak>` yazılır; araç satırlarına karışmaz. */
     const val EVENT_CALL_PREFIX = "olay_ara:"
