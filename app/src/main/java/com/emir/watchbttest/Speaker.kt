@@ -32,6 +32,18 @@ class Speaker(
         tts = TextToSpeech(app, { status -> onInit(status) }, GOOGLE_TTS)
     }
 
+    private var lastRestart = 0L
+
+    /** Okuma motoru ölmüşse (Google TTS güncellendi ya da telefon kapattı) yeniden kurar. */
+    private fun restart() {
+        if (System.currentTimeMillis() - lastRestart < 10_000) return
+        lastRestart = System.currentTimeMillis()
+        AppLog.log("Sesli okuma motoru hazır değil; yeniden başlatılıyor.")
+        ready = false
+        try { tts?.shutdown() } catch (e: Exception) { }
+        tts = TextToSpeech(app, { status -> onInit(status) }, GOOGLE_TTS)
+    }
+
     private fun onInit(status: Int) {
         val t = tts ?: return
         if (status != TextToSpeech.SUCCESS) {
@@ -75,6 +87,7 @@ class Speaker(
             }
 
             override fun onError(utteranceId: String?, errorCode: Int) {
+                AppLog.log("Sesli okuma hatası (kod $errorCode).")
                 utteranceId?.let(onDone)
             }
         })
@@ -88,9 +101,11 @@ class Speaker(
     /** Sıraya ekler (flush=false) ya da öncekileri kesip hemen okur (flush=true). */
     fun speak(text: String, utteranceId: String, flush: Boolean = false): Boolean {
         val t = tts
-        if (t == null || !ready) return false
+        if (t == null || !ready) { restart(); return false }
         val mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-        return t.speak(text, mode, null, utteranceId) == TextToSpeech.SUCCESS
+        val ok = t.speak(text, mode, null, utteranceId) == TextToSpeech.SUCCESS
+        if (!ok) { AppLog.log("Sesli okuma başlatılamadı."); restart() }
+        return ok
     }
 
     fun stop() {

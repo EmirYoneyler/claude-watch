@@ -207,6 +207,7 @@ object VoiceSession {
                     AppLog.log("Fikir anlatılıyor: ${pitch.optString("title")}")
                     ask(IdeaInbox.pitchPrompt(pitch))
                 } else {
+                    AppLog.log("Karşılama okunuyor.")
                     say("Merhaba, dinliyorum.", ID_LISTEN)
                 }
             }
@@ -697,13 +698,25 @@ object VoiceSession {
             return
         }
         val speaker = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        // Bluetooth yok: telefonla konuşuluyor. Yönü Android'in arama sistemine de söyle (ikisi çekişince ses
+        // kayboluyordu) ve görüşme sesi kısıksa aç.
+        try {
+            @Suppress("DEPRECATION")
+            FakeCallService.current?.setAudioRoute(android.telecom.CallAudioState.ROUTE_SPEAKER)
+        } catch (e: Exception) { }
         val onSpeaker = speaker != null && try { am.setCommunicationDevice(speaker) } catch (e: Exception) { false }
+        try {
+            val s = AudioManager.STREAM_VOICE_CALL
+            val max = am.getStreamMaxVolume(s)
+            val cur = am.getStreamVolume(s)
+            AppLog.log("Görüşme sesi: $cur/$max")
+            if (cur < max * 6 / 10) am.setStreamVolume(s, max * 8 / 10, 0)
+        } catch (e: Exception) { }
         currentRoute = speaker?.id ?: -1
         val why = if (target == null) "Saat ya da araba Bluetooth ses cihazı olarak bağlı değil (Bluetooth açık mı?)"
         else "Ses ${target.productName} cihazına yönlendirilemedi"
         val msg = "$why; ses ${if (onSpeaker) "telefonun hoparlöründen" else "telefondan"} çıkıyor."
         AppLog.log(msg)
-        Notifier.showReply(app, msg)
     }
 
     private var currentRoute = -1

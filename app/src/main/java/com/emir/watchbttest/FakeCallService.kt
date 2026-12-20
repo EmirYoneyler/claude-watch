@@ -81,8 +81,9 @@ class ClaudeConnection : Connection() {
     override fun onAnswer() {
         CallLog.finish("answered")
         setActive()
+        // Bluetooth (saat/araba) varsa ona ver; yoksa telefonun kendisinde kalsın (seçimi VoiceSession yapar)
         @Suppress("DEPRECATION")
-        setAudioRoute(CallAudioState.ROUTE_BLUETOOTH)
+        if (callAudioState?.supportedRouteMask?.and(CallAudioState.ROUTE_BLUETOOTH) != 0) setAudioRoute(CallAudioState.ROUTE_BLUETOOTH)
         AppLog.log("Arama açıldı.")
         if (VoiceSession.armed) VoiceSession.start()
     }
