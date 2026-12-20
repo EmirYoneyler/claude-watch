@@ -332,7 +332,9 @@ class ListProjectsTool : AssistantTool {
 /** Biten bir araştırma/rapor işinin raporunu okur. */
 class ReadReportTool : AssistantTool {
     override val name = "read_report"
-    override val description = "Biten bir rapor işinin tam metnini getirir (job_id verilmezse en son rapor)."
+    override val description = "Biten bir rapor işinin tam metnini getirir (job_id verilmezse en son rapor). " +
+        "Emir raporu uygulamada nerede bulacağını sorarsa: telefondaki Claude Watch → Ana ekran → Belgeler → Raporlar (dokununca açılır); " +
+        "ayrıca Fikir Avcısı → İşler sekmesinde 'Raporu oku'. Rapor bildirimi de gelir; bildirime dokununca açılır."
     override val inputSchema = objectSchema("job_id" to stringProp("İş kimliği (ör. job-123); boşsa en son rapor"))
 
     override fun run(input: JSONObject): String {

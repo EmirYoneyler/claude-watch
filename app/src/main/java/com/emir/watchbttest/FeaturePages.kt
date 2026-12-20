@@ -79,6 +79,7 @@ class SkillsActivity : Page() {
             Skill("soz_ekle", "Söz ekle", "Ahmet'e yarın dosyayı atacağıma söz verdim, not et")
         ),
         "Belgeler" to listOf(
+            Skill("read_report", "Raporu oku", "Son raporu oku", "Ana ekran → Belgeler → Raporlar: Jarvis'in yazdığı bütün raporlar."),
             Skill("make_document", "Harcamaları Excel yap", "Bu ayki harcamalarımı Excel yap", "Arka planda hazırlanır, bitince bildirim gelir; dosya Downloads/Jarvis klasörüne kaydedilir (Aç / Paylaş). Yalnızca bildirimi gelen harcamalar tabloya girer. 'Geri al' dosyayı siler. Ana ekran → Belgeler.")
         ),
         "Dosyalar" to listOf(
@@ -821,7 +822,20 @@ class DocsActivity : Page() {
         val off = com.emir.watchbttest.tools.OffRecord.isOn(this)
         val journal = com.emir.watchbttest.tools.ActionJournal.init(this)
         val docs = journal.entries().filter { it.tool == "make_document" }.reversed()
-        setSubtitle("Downloads/Jarvis klasörüne kaydedilir")
+        setSubtitle("Raporlar ve Excel dosyaları")
+
+        // Jarvis'in yazdığı raporlar (Fikir Avcısı / kod işleri): Emir "bana gönderdiğin belge nerede" dediğinde burada
+        val reports = com.emir.watchbttest.ideas.IdeaInbox.prs().filter { it.optString("report_path").isNotBlank() }.reversed()
+        section("Raporlar", "${reports.size} rapor · dokun, oku")
+        if (reports.isEmpty()) content.addView(label("Henüz rapor yok.", 13f, Palette.MUTED), lp(top = 8))
+        reports.take(15).forEach { r ->
+            val rc = card(onClick = { startActivity(ReportActivity.intent(this, r.optString("report_path"), r.optString("title"))) })
+            rc.meta(r.optString("created_at").take(16).replace('T', ' ') + "  ·  " + r.optString("repo").substringAfter('/').ifBlank { "araştırma" })
+            rc.heading(r.optString("title"))
+            if (r.optString("summary").isNotBlank()) rc.body(r.optString("summary"), maxLines = 3)
+            rc.meta("Raporu aç ›", Palette.ACCENT)
+        }
+        section("Excel dosyaları", "Downloads/Jarvis klasörüne kaydedilir")
 
         val how = card()
         how.body("Söyle: \"Bu ayki harcamalarımı Excel yap\". Hazırlanması yarım dakikadan birkaç dakikaya kadar sürer; bitince telefona " +

@@ -445,7 +445,7 @@ object IdeaInbox {
         val ready = fresh.lastOrNull { !it.optBoolean("expired") }
         val call = ready != null && canCallForJob()
         // Rapor linki her durumda bildirim olarak gelsin; kod işinde arama yapılıyorsa bildirim gerekmez
-        fresh.forEach { if (!(call && it === ready && it.optString("status") != "report")) notifyPr(it) }
+        fresh.forEach { if (!(call && it === ready && it.optString("report_path").isBlank())) notifyPr(it) }
         if (call) main.post { callAbout(ready!!, test = true) }
     }
 
@@ -463,14 +463,16 @@ object IdeaInbox {
 
     private fun notifyPr(pr: JSONObject) {
         val name = repoName(pr)
-        val title = when (pr.optString("status")) {
+        // Rapor yazmış her iş rapor bildirimi alsın (eskiden "değişiklik yok" diye gömülüyordu)
+        val st = if (pr.optString("report_path").isNotBlank() && pr.optString("status") == "nochange") "report" else pr.optString("status")
+        val title = when (st) {
             "ready" -> "✅ $name: çözüm hazır"
             "report" -> "📄 Rapor hazır: $name"
             "nochange" -> "ℹ️ $name: değişiklik gerekmedi"
             "question" -> if (isSealQuestion(pr)) "🔒 $name: ajan dosyası değişmiş" else "❓ $name: sana bir sorum var"
             else -> "⚠️ $name: iş tamamlanamadı"
         }
-        val hint = when (pr.optString("status")) {
+        val hint = when (st) {
             "ready" -> "\n\nSesli anlatım için Claude'u ara ve \"anlat\" de; kısa geçmek ya da birleştirmek için \"çözümü birleştir\" de."
             "report" -> "\n\nRaporu okumak için dokun."
             "question" -> "\n\nSesle cevaplamak için Claude'u ara."
