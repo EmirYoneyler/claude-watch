@@ -31,5 +31,7 @@ uygulamada hiçbir yerde görünmediği için "yok" sanıldı. Yeni bir özellik
 ## Diğer
 
 - Gizli bilgi commit'leme: `local.properties`, `agconnect-services.json`, `watch-app-api6/cert/*`.
+- Anahtarı `buildConfigField`, kaynak ya da GitHub secret'ı ile APK'ya koyma: repo ve sürümler herkese açık, APK'nın içi okunur.
+  Yeni bir anahtar gerekirse `Keys.kt`'ye ekle; `KeysPage` (Ana ekran → Anahtarlar) sayfasından girilir, yalnızca telefonda durur.
 - Claude/Anthropic logosunu kopyalama; mevcut özgün yıldız çizimi kullanılır.
 - Kullanıcıya görünen bütün metinler Türkçe, sade.

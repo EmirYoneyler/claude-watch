@@ -1,10 +1,10 @@
 package com.emir.watchbttest.ideas
 
-import com.emir.watchbttest.BuildConfig
+import com.emir.watchbttest.authorizeGitHub
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** GitHub REST API için küçük yardımcı (telefondaki GITHUB_TOKEN ile). Arka planda çağrılır. */
+/** GitHub REST API için küçük yardımcı (telefondaki GitHub anahtarıyla). Arka planda çağrılır. */
 object GitHub {
 
     class Response(val code: Int, val body: String) {
@@ -17,7 +17,7 @@ object GitHub {
             requestMethod = method
             connectTimeout = 15_000
             readTimeout = 25_000
-            setRequestProperty("Authorization", "Bearer ${BuildConfig.GITHUB_TOKEN}")
+            authorizeGitHub()
             setRequestProperty("Accept", if (raw) "application/vnd.github.raw+json" else "application/vnd.github+json")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             if (json != null) {
@@ -41,7 +41,7 @@ object GitHub {
         val conn = (URL("https://api.github.com$path").openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
-            setRequestProperty("Authorization", "Bearer ${BuildConfig.GITHUB_TOKEN}")
+            authorizeGitHub()
             setRequestProperty("Accept", "application/vnd.github.raw+json")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         }

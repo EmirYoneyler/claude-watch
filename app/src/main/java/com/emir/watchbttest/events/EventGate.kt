@@ -145,7 +145,7 @@ object EventGate {
 
     /** Sayfa için kısa durum. */
     fun status(): String = when {
-        !Config.Events.configured() -> "Kapalı: konu adı ve gizli anahtar derlemede tanımlı değil"
+        !Config.Events.configured() -> "Kapalı: konu adı ve gizli anahtar girilmedi"
         connected -> "Bağlı"
         thread?.isAlive == true -> "Bağlanıyor" + (if (lastError.isNotBlank()) " (son hata: $lastError)" else "")
         else -> "Durmuş (Bekçi 30 dakikada bir yeniden başlatır)"

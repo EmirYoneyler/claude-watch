@@ -226,6 +226,7 @@ class MainActivity : AppCompatActivity() {
         tile(r10, "🎙", "Canlı ses", "Deneme · anında cevap, sözü kesilir", false) { startActivity(Intent(this, LiveVoicePage::class.java)) }
         val r11 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         tile(r11, "📡", "Olay kapısı", "Servisler haber verir · kurallar", false) { startActivity(Intent(this, com.emir.watchbttest.events.EventsActivity::class.java)) }
+        tile(r11, "🔑", "Anahtarlar", "Claude · GitHub · telefonda kalır", false) { startActivity(Intent(this, KeysPage::class.java)) }
         grid.addView(r4)
         grid.addView(r5)
         grid.addView(r6)
@@ -419,6 +420,7 @@ class MainActivity : AppCompatActivity() {
         // Kurulum adımları: hepsi her zaman görünür (tamamlananlar ✓, yine de açılabilir)
         setupRows.removeAllViews()
         val steps = listOf<Triple<String, Boolean, () -> Unit>>(
+            Triple("Anahtarlar", Keys.claude.isNotBlank() && Keys.github.isNotBlank(), { startActivity(Intent(this, KeysPage::class.java)) }),
             Triple("Arama hesabı", account != false, {
                 CallControl.registerAccount(this)
                 CallControl.openAccountSettings(this)
@@ -474,7 +476,7 @@ class MainActivity : AppCompatActivity() {
         val last = ideas.lastOrNull()
         val checked = IdeaInbox.lastCheck.takeIf { it > 0 }?.let { ago(it) } ?: "henüz yok"
         ideaInfo.text = "Repo: ${Config.SCOUT_REPO}" +
-            (if (BuildConfig.GITHUB_TOKEN.isBlank()) "  (GITHUB_TOKEN EKSİK)" else "") +
+            (if (Keys.github.isBlank()) "  (GitHub anahtarı eksik)" else "") +
             "\nSon kontrol: $checked · bugün ${IdeaInbox.callsToday()}/${Config.IDEA_MAX_CALLS_PER_DAY} arama · ${ideas.size} fikir" +
             (last?.let { "\nSon: ${it.optString("repo").substringAfter('/')} – ${it.optString("title")}" } ?: "")
 

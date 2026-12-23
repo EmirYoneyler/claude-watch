@@ -4,13 +4,14 @@ name: Uygulamayi derle ve yayinla
 # Telefondaki uygulama bu sürümü görüp kendini günceller (bilgisayar gerekmez).
 #
 # Gerekli gizli bilgiler (Settings -> Secrets and variables -> Actions):
-#   ANTHROPIC_API_KEY   - Claude API anahtarı (local.properties'teki ile aynı)
-#   APP_GITHUB_TOKEN    - telefondaki GitHub anahtarı (local.properties'teki GITHUB_TOKEN ile aynı)
 #   HMS_APP_ID          - AppGallery Connect'teki telefon uygulamasının App ID'si (Wear Engine için)
 #   DEBUG_KEYSTORE_B64  - bilgisayardaki ~/.android/debug.keystore dosyasının base64 hali
 #                         (Android Studio ile aynı imza = uygulamayı silmeden üstüne kurulur)
 # Elle başlatmak için: Actions -> "Uygulamayi derle ve yayinla" -> Run workflow.
-# Bunlardan biri eksikse uygulama yine derlenir (kod hatası var mı görülür) ama yayınlanmaz.
+# DEBUG_KEYSTORE_B64 eksikse uygulama yine derlenir (kod hatası var mı görülür) ama yayınlanmaz.
+#
+# Claude ve GitHub anahtarları burada YOK: repo ve sürümler herkese açık, APK'nın içindeki her şey okunabilir.
+# Anahtarlar telefonda, uygulamanın Anahtarlar sayfasından girilir.
 
 on:
   push:
@@ -49,55 +50,17 @@ jobs:
       - name: Gizli bilgileri yerlestir
         id: secrets
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          APP_GITHUB_TOKEN: ${{ secrets.APP_GITHUB_TOKEN }}
           DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
           HMS_APP_ID: ${{ secrets.HMS_APP_ID }}
-          EVENT_SERVER: ${{ secrets.EVENT_SERVER }}
-          EVENT_TOPIC: ${{ secrets.EVENT_TOPIC }}
-          EVENT_SECRET: ${{ secrets.EVENT_SECRET }}
         run: |
           echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
-          # Yapıştırırken gelen boşluk, satır sonu, tırnak ya da "ANTHROPIC_API_KEY=" önekini temizle
-          ANTHROPIC_API_KEY="$(printf '%s' "$ANTHROPIC_API_KEY" | tr -d ' \t\r\n"'"'"'')"
-          ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY#ANTHROPIC_API_KEY=}"
-          KEY_OK=true
-          if [ -n "$ANTHROPIC_API_KEY" ]; then
-            # Anahtarı yayınlamadan önce Anthropic'e sor (anahtar loga yazılmaz; yalnızca son 4 hanesi)
-            CODE=$(curl -s -o /dev/null -w '%{http_code}' https://api.anthropic.com/v1/models \
-              -H "x-api-key: $ANTHROPIC_API_KEY" -H "anthropic-version: 2023-06-01" || echo 000)
-            TAIL="${ANTHROPIC_API_KEY: -4}"
-            if [ "$CODE" = "200" ]; then
-              echo "Anthropic anahtarı geçerli (sonu ...$TAIL)"
-            elif [ "$CODE" = "401" ] || [ "$CODE" = "403" ]; then
-              echo "::error::ANTHROPIC_API_KEY geçersiz (HTTP $CODE, sonu ...$TAIL). console.anthropic.com -> API Keys'teki anahtarla karşılaştır; bu sürüm yayınlanmayacak."
-              KEY_OK=false
-            else
-              echo "::warning::Anahtar kontrol edilemedi (HTTP $CODE); yine de devam ediliyor."
-            fi
-          fi
-          if [ -n "$APP_GITHUB_TOKEN" ]; then
-            # Telefondaki GitHub anahtarının bitiş tarihi (anahtar loga yazılmaz)
-            H=$(curl -s -D - -o /dev/null https://api.github.com/user -H "Authorization: Bearer $APP_GITHUB_TOKEN")
-            GC=$(echo "$H" | head -1 | awk '{print $2}')
-            EXP=$(echo "$H" | grep -i '^github-authentication-token-expiration:' | cut -d' ' -f2- | tr -d '\r')
-            if [ "$GC" != "200" ]; then echo "::error::APP_GITHUB_TOKEN çalışmıyor (HTTP $GC); telefon GitHub'a erişemez."
-            elif [ -n "$EXP" ]; then
-              LEFT=$(( ( $(date -d "${EXP% UTC}" +%s) - $(date +%s) ) / 86400 ))
-              if [ "$LEFT" -lt 14 ]; then echo "::warning::APP_GITHUB_TOKEN $LEFT gün sonra bitiyor ($EXP)"; else echo "APP_GITHUB_TOKEN bitiş: $EXP ($LEFT gün)"; fi
-            else echo "APP_GITHUB_TOKEN süresiz"; fi
-          fi
-          printf 'ANTHROPIC_API_KEY=%s\nGITHUB_TOKEN=%s\nHMS_APP_ID=%s\n' "$ANTHROPIC_API_KEY" "$APP_GITHUB_TOKEN" "$HMS_APP_ID" > local.properties
-          # Olay kapısı (isteğe bağlı): üç değer de GitHub secret'ı olarak girilirse APK'ya girer; yoksa kapı kapalı kalır
-          printf 'EVENT_SERVER=%s\nEVENT_TOPIC=%s\nEVENT_SECRET=%s\n' "${EVENT_SERVER:-https://ntfy.sh}" "$EVENT_TOPIC" "$EVENT_SECRET" >> local.properties
+          printf 'HMS_APP_ID=%s\n' "$HMS_APP_ID" > local.properties
           if [ -n "$DEBUG_KEYSTORE_B64" ]; then
             mkdir -p ~/.android
             echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-          fi
-          if [ "$KEY_OK" = "true" ] && [ -n "$ANTHROPIC_API_KEY" ] && [ -n "$APP_GITHUB_TOKEN" ] && [ -n "$DEBUG_KEYSTORE_B64" ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::Gizli bilgilerden biri eksik; uygulama derlenecek ama yayinlanmayacak."
+            echo "::warning::DEBUG_KEYSTORE_B64 eksik; uygulama derlenecek ama yayinlanmayacak."
             echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -105,6 +68,16 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+
+      - name: APK icinde anahtar var mi
+        run: |
+          # Sürümler herkese açık: APK'da gerçek bir anahtar bulunursa yayınlama (anahtarın kendisi loga yazılmaz)
+          mkdir -p "$RUNNER_TEMP/apk" && unzip -q -o app/build/outputs/apk/debug/app-debug.apk -d "$RUNNER_TEMP/apk"
+          if grep -raqE 'sk-ant-[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|AIza[A-Za-z0-9_-]{35}' "$RUNNER_TEMP/apk"; then
+            echo "::error::APK'nın içinde gizli anahtar var; bu sürüm yayınlanmayacak."
+            exit 1
+          fi
+          echo "APK temiz: içinde anahtar yok."
 
       - name: Imza parmak izini yazdir
         if: steps.secrets.outputs.publish == 'true'

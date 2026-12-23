@@ -125,7 +125,7 @@ object Updater {
             instanceFollowRedirects = false
             connectTimeout = 15_000
             readTimeout = 30_000
-            setRequestProperty("Authorization", "Bearer ${BuildConfig.GITHUB_TOKEN}")
+            authorizeGitHub()
             setRequestProperty("Accept", "application/octet-stream")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         }

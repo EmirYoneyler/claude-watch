@@ -7,7 +7,7 @@ object Config {
     /**
      * Canlı ses katmanı: sesi doğrudan duyup konuşan, sözü kesilebilen "hızlı ağız". Açık değilse Jarvis her zamanki
      * döngüyle (ses tanıma → Claude → TTS) çalışır. Anahtar kodda tutulmaz: Canlı ses sayfasından girilir ve
-     * yalnızca bu telefondaki ayarlarda saklanır (isteğe bağlı: local.properties → LIVE_VOICE_API_KEY).
+     * yalnızca bu telefondaki ayarlarda saklanır.
      */
     object Live {
         /**
@@ -33,7 +33,7 @@ object Config {
 
         /** Ayrı canlı ses anahtarı (Anthropic anahtarından farklı bir sağlayıcı). Boşsa canlı ses çalışmaz. */
         fun apiKey(c: android.content.Context): String =
-            prefs(c).getString(KEY_API, "")?.takeIf { it.isNotBlank() } ?: BuildConfig.LIVE_VOICE_API_KEY
+            prefs(c).getString(KEY_API, "").orEmpty()
 
         fun setApiKey(c: android.content.Context, key: String) = prefs(c).edit().putString(KEY_API, key.trim()).apply()
 
@@ -110,10 +110,10 @@ object Config {
 
     // ---- Olay kapısı (events/) ----
     object Events {
-        /** Sunucu, konu ve gizli anahtar derleme anında local.properties'ten gelir (kodda tutulmaz). */
-        val SERVER: String get() = BuildConfig.EVENT_SERVER.trim().trimEnd('/').ifBlank { "https://ntfy.sh" }
-        val TOPIC: String get() = BuildConfig.EVENT_TOPIC.trim()
-        val SECRET: String get() = BuildConfig.EVENT_SECRET
+        /** Sunucu, konu ve gizli anahtar telefonda Anahtarlar sayfasından girilir (kodda tutulmaz). */
+        val SERVER: String get() = Keys.get(Keys.Key.EVENT_SERVER).trimEnd('/').ifBlank { "https://ntfy.sh" }
+        val TOPIC: String get() = Keys.get(Keys.Key.EVENT_TOPIC)
+        val SECRET: String get() = Keys.get(Keys.Key.EVENT_SECRET)
         /** Konu ya da anahtar boşsa kapı açılmaz: imzasız hiçbir olay işlenmez. */
         fun configured() = TOPIC.isNotBlank() && SECRET.isNotBlank()
 

@@ -3,7 +3,7 @@ package com.emir.watchbttest.ideas
 import android.content.Context
 import android.content.SharedPreferences
 import com.emir.watchbttest.AppLog
-import com.emir.watchbttest.BuildConfig
+import com.emir.watchbttest.Keys
 import com.emir.watchbttest.Config
 import com.emir.watchbttest.Notifier
 import org.json.JSONArray
@@ -65,7 +65,7 @@ object StajInbox {
     }
 
     private fun check(manual: Boolean) {
-        if (BuildConfig.GITHUB_TOKEN.isBlank()) return
+        if (Keys.github.isBlank()) return
         val res = GitHub.request("GET", "/repos/${Config.STAJ_REPO}/contents/${Config.STAJ_FILE}", raw = true)
         when {
             res.code == 404 -> throw RuntimeException("Staj Radarı henüz ilan dosyası yazmamış (404) ya da token ${Config.STAJ_REPO} reposunu göremiyor.")

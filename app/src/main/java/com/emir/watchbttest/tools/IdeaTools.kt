@@ -1,6 +1,6 @@
 package com.emir.watchbttest.tools
 
-import com.emir.watchbttest.BuildConfig
+import com.emir.watchbttest.Keys
 import com.emir.watchbttest.AppLog
 import com.emir.watchbttest.Config
 import com.emir.watchbttest.ideas.GitHub
@@ -118,8 +118,8 @@ class CreateIssueTool : AssistantTool {
         val id = input.optString("idea_id")
         val idea = IdeaInbox.find(id) ?: return "Bu kimlikle fikir bulunamadı: $id"
         idea.optString("issue_url").takeIf { it.isNotBlank() }?.let { return "Bu fikir için issue zaten açılmış: $it" }
-        val token = BuildConfig.GITHUB_TOKEN
-        if (token.isBlank()) return "GitHub token tanımlı değil; issue açılamadı."
+        val token = Keys.github
+        if (token.isBlank()) return "GitHub anahtarı girilmemiş (Ana ekran → Anahtarlar); issue açılamadı."
 
         val steps = idea.optJSONArray("steps")?.let { a -> List(a.length()) { "- [ ] ${a.getString(it)}" }.joinToString("\n") }
         val note = input.optString("note").trim()
