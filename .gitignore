@@ -3,6 +3,13 @@ local.properties
 app/agconnect-services.json
 *.jks
 *.keystore
+*.p12
+*.p7b
+*.cer
+*.csr
+signing.config.js
+.env
+.env.*
 
 # --- Build / IDE çıktıları ---
 .gradle/
@@ -15,3 +22,5 @@ app/build/
 .cxx
 /captures
 .DS_Store
+__pycache__/
+*.pyc

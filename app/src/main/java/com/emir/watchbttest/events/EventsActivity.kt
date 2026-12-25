@@ -1,7 +1,9 @@
 package com.emir.watchbttest.events
 
+import android.content.Intent
 import com.emir.watchbttest.AssistantService
 import com.emir.watchbttest.Config
+import com.emir.watchbttest.KeysPage
 import com.emir.watchbttest.usage.FeatureLog
 import com.emir.watchbttest.ui.Page
 import com.emir.watchbttest.ui.Palette
@@ -39,9 +41,10 @@ class EventsActivity : Page() {
         } else {
             top.body(
                 "Kurulum (bir kez):\n1) Tahmin edilemez uzun bir konu adı ve rastgele bir gizli anahtar üret.\n" +
-                    "2) Bilgisayardaki local.properties dosyasına EVENT_TOPIC, EVENT_SECRET (ve kendi sunucun varsa EVENT_SERVER) satırlarını yaz; " +
-                    "GitHub'ta aynı adlı üç secret ekle.\n3) Uygulamayı yeniden derle/güncelle. Gönderen tarafın örneği: docs/olay-kapisi/README.md."
+                    "2) İkisini (ve kendi sunucun varsa adresini) Anahtarlar sayfasına gir.\n" +
+                    "3) Gönderen servise aynılarını ver. Gönderen tarafın örneği: docs/olay-kapisi/README.md."
             ).setTextColor(Palette.SOFT)
+            actions(top, "Anahtarları gir" to { startActivity(Intent(this, KeysPage::class.java)) })
         }
 
         val calls = FeatureLog.eventCallsToday()

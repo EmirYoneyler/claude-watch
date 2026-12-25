@@ -120,7 +120,7 @@ object VoiceSession {
         com.emir.watchbttest.usage.FeatureLog.init(app)
         val journal = com.emir.watchbttest.tools.ActionJournal.init(app)
         claude = ClaudeClient(
-            BuildConfig.ANTHROPIC_API_KEY,
+            { Keys.claude },
             ToolRegistry(
                 listOf(
                     WeatherTool(), music, TimerTool(app), AlarmTool(app),

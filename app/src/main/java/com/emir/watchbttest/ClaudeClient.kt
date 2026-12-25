@@ -18,9 +18,12 @@ import java.util.Locale
  * [Listener] üzerinden bildirir. Bütün metotları arka plan iş parçacığında çağrılır.
  */
 class ClaudeClient(
-    private val apiKey: String,
+    private val keySource: () -> String,
     private val tools: ToolRegistry
 ) {
+
+    /** Her istekte yeniden okunur; anahtar değişince uygulamayı yeniden açmak gerekmez. */
+    private val apiKey: String get() = keySource()
 
     interface Listener {
         /** Cevabın okunmaya hazır bir cümlesi geldi. */
@@ -168,7 +171,7 @@ class ClaudeClient(
     private fun streamOnce(
         msgs: JSONArray, listener: Listener, channelNote: String, onlyTools: Set<String>?, model: String
     ): Pair<JSONArray, String> {
-        if (apiKey.isBlank()) throw ApiException("API anahtarı boş (local.properties'e ekle)", false)
+        if (apiKey.isBlank()) throw ApiException("API anahtarı boş (Ana ekran → Anahtarlar'dan gir)", false)
 
         val drawer = tools.drawerActive(model, onlyTools)
         val arm = if (drawer) ARM_DRAWER else ARM_FULL
@@ -513,7 +516,7 @@ class ClaudeClient(
         val retryAfterMs = ((conn.getHeaderField("retry-after")?.toDoubleOrNull() ?: 0.0) * 1000).toLong()
         val why = when {
             code == 401 -> "API anahtarı geçersiz (401). Uygulamadaki anahtarın sonu ...${apiKey.takeLast(4)}, sürüm ${BuildConfig.VERSION_CODE}. " +
-                "Konsoldaki anahtarın sonu farklıysa GitHub'daki ANTHROPIC_API_KEY'i güncelle ve Actions'ta 'Run workflow' ile yeni sürüm derlet"
+                "Konsoldaki anahtarın sonu farklıysa Ana ekran → Anahtarlar'dan değiştir"
             code == 400 -> "istek hatalı (400)"
             code == 402 || msg.contains("credit", ignoreCase = true) -> "kredi yetersiz ($code)"
             code == 429 -> "hız sınırı (429)"

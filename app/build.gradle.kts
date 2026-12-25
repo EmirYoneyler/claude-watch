@@ -24,15 +24,9 @@ android {
         versionName = "1.$versionCode"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "ANTHROPIC_API_KEY", "\"${localProps.getProperty("ANTHROPIC_API_KEY", "")}\"")
+        // Gizli anahtar buraya konmaz: APK herkese açık yayınlanır. Anahtarlar telefonda girilir (Keys.kt).
         // Huawei uygulama kimliği (AGC -> proje ayarları -> App ID). Wear Engine izni bununla doğrulanır.
         manifestPlaceholders["hmsAppId"] = localProps.getProperty("HMS_APP_ID", "")
-        buildConfigField("String", "LIVE_VOICE_API_KEY", "\"${localProps.getProperty("LIVE_VOICE_API_KEY", "")}\"")
-        // Olay kapısı (events/): ntfy sunucusu, tahmin edilemez konu adı ve HMAC gizli anahtarı. Anahtar boşsa kapı hiç açılmaz.
-        buildConfigField("String", "EVENT_SERVER", "\"${localProps.getProperty("EVENT_SERVER", "https://ntfy.sh")}\"")
-        buildConfigField("String", "EVENT_TOPIC", "\"${localProps.getProperty("EVENT_TOPIC", "")}\"")
-        buildConfigField("String", "EVENT_SECRET", "\"${localProps.getProperty("EVENT_SECRET", "")}\"")
-        buildConfigField("String", "GITHUB_TOKEN", "\"${localProps.getProperty("GITHUB_TOKEN", "")}\"")
     }
     buildFeatures {
         buildConfig = true

@@ -49,6 +49,17 @@ Resmî uygulamadan alınan tek özellik: konuşurken modeli seçebilmek.
 ./gradlew :app:assembleDebug       # telefon uygulaması
 ```
 
+### Anahtarlar
+
+Repoda, GitHub Actions'ta ve yayınlanan APK'da hiçbir API anahtarı yoktur. Uygulamayı kurduktan sonra
+**Ana ekran → Anahtarlar** sayfasından bir kez girilir; yalnızca o telefonda saklanır, yedeğe girmez (`Keys.kt`).
+
+- **Claude anahtarı:** zorunlu, [Claude Console](https://console.anthropic.com/settings/keys)'dan alınır.
+- **GitHub anahtarı:** fikir kutusu, devredilen işler ve PR'lar için; uygulama güncellemesi için gerekmez (repo açıksa).
+- **Olay kapısı:** isteğe bağlı konu adı ve gizli anahtar, bkz. `docs/olay-kapisi/README.md`.
+
+`build.yml`, APK'nın içinde anahtara benzeyen bir şey bulursa sürümü yayınlamaz.
+
 ### Android geliştirici doğrulaması (Ocak 2027)
 
 Google, Play dışından kurulan uygulamalar için geliştirici kaydı istemeye başlıyor. Jarvis Play'den değil,

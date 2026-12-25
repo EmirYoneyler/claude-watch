@@ -5,10 +5,10 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import com.emir.watchbttest.AppLog
-import com.emir.watchbttest.BuildConfig
 import com.emir.watchbttest.CallControl
 import com.emir.watchbttest.Config
 import com.emir.watchbttest.FakeCallService
+import com.emir.watchbttest.Keys
 import com.emir.watchbttest.Notifier
 import com.emir.watchbttest.VoiceSession
 import org.json.JSONArray
@@ -56,8 +56,8 @@ object IdeaInbox {
     fun start(context: Context) {
         init(context)
         if (task != null) return
-        if (BuildConfig.GITHUB_TOKEN.isBlank()) {
-            AppLog.log("Fikir Avcısı: GITHUB_TOKEN boş (local.properties). Fikir kutusu okunamayacak.")
+        if (Keys.github.isBlank()) {
+            AppLog.log("Fikir Avcısı: GitHub anahtarı yok (Ana ekran → Anahtarlar). Fikir kutusu okunamayacak.")
         }
         task = executor().scheduleWithFixedDelay(
             { safeCheck(manual = false) }, 1, Config.IDEA_POLL_MIN.toLong(), TimeUnit.MINUTES
@@ -143,9 +143,9 @@ object IdeaInbox {
     }
 
     private fun check(manual: Boolean) {
-        val token = BuildConfig.GITHUB_TOKEN
+        val token = Keys.github
         if (token.isBlank()) {
-            if (manual) AppLog.log("Fikir Avcısı: GITHUB_TOKEN boş.")
+            if (manual) AppLog.log("Fikir Avcısı: GitHub anahtarı yok (Ana ekran → Anahtarlar).")
             return
         }
         try {

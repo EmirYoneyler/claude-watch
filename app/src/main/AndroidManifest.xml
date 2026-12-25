@@ -48,6 +48,7 @@
     </queries>
 
     <application
+        android:name=".App"
         android:label="Claude Watch"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -191,6 +192,11 @@
             android:name=".MemoryActivity"
             android:exported="false"
             android:label="Hafıza" />
+
+        <activity
+            android:name=".KeysPage"
+            android:exported="false"
+            android:label="Anahtarlar" />
 
         <activity
             android:name=".LiveVoicePage"

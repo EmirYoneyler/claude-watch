@@ -4,8 +4,8 @@ Telefon (`events/EventGate.kt`) bir ntfy konusuna abone olur. Bir servis konuya 
 
 ## Kurulum
 1. Uzun, tahmin edilemez bir konu adı (ör. `openssl rand -hex 16`) ve rastgele bir gizli anahtar (`openssl rand -hex 32`) üret.
-2. `local.properties` ve GitHub secret'larına: `EVENT_TOPIC`, `EVENT_SECRET`, (kendi sunucun varsa) `EVENT_SERVER`. Varsayılan sunucu `https://ntfy.sh`.
-3. Gönderen servislere aynı konu adı ve anahtarı ver. Uygulamayı yeniden derle. Ana ekran → **Olay kapısı** sayfasında "Bağlı" yazmalı.
+2. Telefonda Ana ekran → **Anahtarlar** → Olay kapısı bölümüne konu adını, gizli anahtarı ve (kendi sunucun varsa) sunucuyu yaz. Varsayılan sunucu `https://ntfy.sh`.
+3. Gönderen servislere aynı konu adı ve anahtarı `EVENT_TOPIC` / `EVENT_SECRET` olarak ver. Ana ekran → **Olay kapısı** sayfasında "Bağlı" yazmalı.
 
 ## Olay biçimi
 `{"id","ts","source","type","text","score"?,"dedup"?,"sig"}`
@@ -32,7 +32,7 @@ def send(server, topic, secret, source, type_, text, score=None, dedup=""):
 ## Güvenlik notları
 - İmzası geçersiz, 3 günden eski ya da gelecek tarihli ileti işlenmez. Aynı `id` ikinci kez işlenmez.
 - Olay metni dış veridir: modele "güvenilmeyen veri" çerçevesinde verilir, olaydan araç çalıştırılmaz.
-- **Herkese açık ntfy.sh'ta konu adını bilen herkes olayları OKUYABİLİR** (imza yalnızca sahtesini engeller). Olay metnine gizli bilgi koyma; gizlilik gerekirse ntfy'yi kendi sunucunda çalıştır (`docker run -p 80:80 binwiederhier/ntfy serve`) ve `EVENT_SERVER`'a yaz.
+- **Herkese açık ntfy.sh'ta konu adını bilen herkes olayları OKUYABİLİR** (imza yalnızca sahtesini engeller). Olay metnine gizli bilgi koyma; gizlilik gerekirse ntfy'yi kendi sunucunda çalıştır (`docker run -p 80:80 binwiederhier/ntfy serve`) ve adresini telefondaki Anahtarlar sayfasına ve gönderenin `EVENT_SERVER`'ına yaz.
 
 ## `job_milestone` (laptop-runner iş anları, issue 79)
 `laptop-runner/runner.py` ajanın akış çıktısından anları ayıklar ve `source=laptop-runner`, `type=job_milestone` olarak yollar

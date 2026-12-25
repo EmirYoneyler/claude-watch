@@ -13,4 +13,7 @@
     <exclude domain="file" path="commitments.json.tmp" />
     <exclude domain="file" path="prep_runs.json" />
     <exclude domain="file" path="commitment_inbox.json" />
+    <!-- Gizli anahtarlar yalnızca bu telefonda kalır -->
+    <exclude domain="sharedpref" path="claude_keys.xml" />
+    <exclude domain="sharedpref" path="claude_live_voice.xml" />
 </full-backup-content>
