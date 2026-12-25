@@ -32,11 +32,17 @@ object CallControl {
     }
 
     /** Hesap açık mı? (null = öğrenilemedi) */
-    fun isAccountEnabled(context: Context): Boolean? = try {
-        telecom(context).getPhoneAccount(handle(context))?.isEnabled
-    } catch (e: Exception) {
-        null
+    fun isAccountEnabled(context: Context): Boolean? {
+        if (accountRefused) return false
+        return try {
+            telecom(context).getPhoneAccount(handle(context))?.isEnabled
+        } catch (e: Exception) {
+            null
+        }
     }
+
+    /** Android aramayı "hesap kapalı" diye reddetti (uygulama elle yeniden kurulunca oluyor). Başarılı aramada sıfırlanır. */
+    @Volatile var accountRefused = false
 
     /** Arama hesapları ayar ekranını açar (hesabı elle açmak için). */
     fun openAccountSettings(context: Context) {
@@ -60,12 +66,21 @@ object CallControl {
         if (reason != null) { CallLog.init(context); CallLog.ringing(reason, kind) }
         return try {
             telecom(context).addNewIncomingCall(handle(context), Bundle())
+            accountRefused = false
             AppLog.log("Claude araması başlatıldı.")
             true
         } catch (e: Exception) {
             VoiceSession.armed = false
             if (reason != null) CallLog.finish("failed")
-            AppLog.log("Arama başlatılamadı: ${e.message}. Arama hesabı açık mı?")
+            if (e is SecurityException || e.message.orEmpty().contains("not enabled")) {
+                // Hesap kapalı: yeniden kaydet ve açma ekranını kendiliğinden aç
+                accountRefused = true
+                try { registerAccount(context) } catch (x: Exception) { }
+                AppLog.log("Arama hesabı kapalı. Açılan listede 'Claude'u aç (Xiaomi: Telefon → Ayarlar → Arama hesapları).")
+                openAccountSettings(context)
+            } else {
+                AppLog.log("Arama başlatılamadı: ${e.message}")
+            }
             false
         }
     }
