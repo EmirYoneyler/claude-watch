@@ -25,6 +25,21 @@ class ClaudeRedirectService : CallRedirectionService() {
             VoiceSession.init(this)
             VoiceSession.armed = true
             redirectCall(handle, CallControl.handle(this), false)
+        } else if (initialPhoneAccount == CallControl.handle(this)) {
+            // Rehberden normal bir arama "Claude" hesabıyla başlatılmış (varsayılan hesap yanlışlıkla Claude seçilmiş):
+            // arama Claude'a değil SIM kartına gitsin
+            val sim = try {
+                val tm = getSystemService(android.telecom.TelecomManager::class.java)
+                @Suppress("MissingPermission")
+                tm.callCapablePhoneAccounts.firstOrNull { it != CallControl.handle(this) }
+            } catch (e: Exception) { null }
+            if (sim != null) {
+                AppLog.log("Normal arama Claude hesabından SIM'e aktarıldı.")
+                redirectCall(handle, sim, false)
+            } else {
+                AppLog.log("Normal arama Claude hesabıyla başlatıldı ve SIM bulunamadı; Telefon → Ayarlar → Arama hesapları'ndan varsayılanı SIM yap.")
+                placeCallUnmodified()
+            }
         } else {
             placeCallUnmodified()
         }

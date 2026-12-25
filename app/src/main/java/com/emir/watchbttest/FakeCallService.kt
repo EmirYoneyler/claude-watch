@@ -42,6 +42,14 @@ class FakeCallService : ConnectionService() {
         account: PhoneAccountHandle?,
         request: ConnectionRequest?
     ): Connection {
+        val digits = request?.address?.schemeSpecificPart.orEmpty().filter { it.isDigit() }
+        if (digits.isNotEmpty() && digits != Config.CLAUDE_NUMBER) {
+            // Bir arkadaşın numarası Claude hesabıyla aranmış: Claude açmasın, arama düşsün ve nasıl düzeltileceği söylensin
+            AppLog.log("Normal bir numara Claude hesabıyla arandı; arama durduruldu.")
+            Notifier.showIdea(this, "📞 Arama Claude hesabıyla başlatıldı",
+                "Normal aramalar için Telefon → Ayarlar → Arama hesapları → varsayılanı Türk Telekom ya da 'Her seferinde sor' yap. Sonra tekrar ara.")
+            return Connection.createFailedConnection(android.telecom.DisconnectCause(android.telecom.DisconnectCause.ERROR))
+        }
         val c = ClaudeConnection()
         c.setAddress(request?.address, TelecomManager.PRESENTATION_ALLOWED)
         c.setDialing()

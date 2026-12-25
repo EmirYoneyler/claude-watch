@@ -785,6 +785,7 @@ class MainActivity : AppCompatActivity() {
         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) perms += Manifest.permission.BLUETOOTH_CONNECT
         if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
+        perms += Manifest.permission.READ_PHONE_STATE // yanlışlıkla Claude hesabıyla başlayan normal aramayı SIM'e aktarmak için
         perms += Manifest.permission.READ_CALENDAR
         perms += Manifest.permission.WRITE_CALENDAR
         val missing = perms.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
