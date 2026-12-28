@@ -105,6 +105,8 @@ class SkillsActivity : Page() {
         ),
         "Fikirler ve kod işleri" to listOf(
             Skill("get_ideas", "Fikirleri oku", "Yeni fikir var mı?"),
+            Skill("project_factory", "Proje Fabrikası sırası", "Fabrikada sırada ne var?", "Ana ekran → Proje Fabrikası: her gece 02:20'de sıfırdan bir CV projesi özel repoda kurulur."),
+            Skill("project_factory_build", "Fabrikaya şimdi kurdur", "Sıradaki projeyi şimdi kur"),
             Skill("list_internships", "Staj ilanları", "Yeni staj ilanı var mı?", "Staj Radarı'nın Youthall ilanları; ana ekran → Staj ilanları. LinkedIn için orada Job Alerts adımları var."),
             Skill("idea_feedback", "Fikre geri bildirim", "Bu fikri beğenmedim, benzerlerini getirme"),
             Skill("save_idea", "Kendi fikrini kaydet", "Şu fikrimi kaydet: …"),

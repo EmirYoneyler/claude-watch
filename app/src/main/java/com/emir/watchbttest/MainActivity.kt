@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity() {
         DreamWorker.schedule(this)
         com.emir.watchbttest.prep.PrepWorker.schedule(this)
         BriefingWorker.schedule(this)
+        FactoryWorker.schedule(this)
         com.emir.watchbttest.widgets.Panel.schedule(this)
         com.emir.watchbttest.hands.HandWorker.schedule(this)
         if (intent?.getBooleanExtra(EXTRA_UPDATE, false) == true) Updater.checkAndInstall(this)
@@ -205,6 +206,11 @@ class MainActivity : AppCompatActivity() {
         tile(r4, "📌", "Pano", "Ana ekran widget'ı", false) { startActivity(Intent(this, PanelActivity::class.java)) }
         grid.addView(r1)
         grid.addView(r2)
+        val rF = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        tile(rF, "🏭", "Proje Fabrikası", "Her gece sıfırdan bir CV projesi kurar · sıra ve kurulanlar", false) {
+            startActivity(Intent(this, FactoryPage::class.java))
+        }
+        grid.addView(rF)
         grid.addView(r3)
         val r5 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         tile(r5, "🎯", "Staj ilanları", "Youthall · LinkedIn uyarısı", false) { startActivity(Intent(this, InternshipsActivity::class.java)) }
